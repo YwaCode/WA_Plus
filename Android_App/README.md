@@ -1,15 +1,15 @@
 # WA+ Android（Android_App）
 
-WA+ 的安卓端主程序，基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML）** 开发。与 Windows 端的 `Windows_App/` 共用同一仓库，业务数据层通过显式引用 `Windows_App/Function/` 中的跨平台子集实现复用；UI 按 ElaWidgetTools 的配色、圆角与控件风格在手机上重新实现（Ela 为 Qt Widgets 桌面组件库，不直接用于安卓 QML）。
+WA+ 的安卓端主程序，基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML）** 开发。与 Windows 端的 `Windows_App/` 共用同一仓库，业务数据层通过显式引用 `Windows_App/Function/` 中的跨平台子集实现复用；UI 参考主流手机 App 布局在手机上重新实现（Ela 为 Qt Widgets 桌面组件库，不直接用于安卓 QML），手柄控制台为独立全屏横屏 HUD。
 
 ## 当前进度
 
 持续开发中（已按授权自行构建并部署真机验证）。
 
 - ✅ 通信助手：TCP 客户端、TCP 服务端、UDP、**蓝牙（经典 SPP / RFCOMM，复用 `Ywa_BluetoothManager`，支持搜索设备与点击连接）**；通信页与调试页共用同一连接（`CommConfigPanel`）；文本 / HEX 显示、累计接收字节、发送、循环发送（间隔可调）、清空；TCP/UDP 默认本机 IP + 8080 端口并支持刷新 IP。
-- ✅ 调试页：顶部直接选择通信协议并连接；FireWater / KeyValue 数据解析；多通道实时波形（`WaveformItem` 自绘，**默认不绑定通道**，点击“选择通道”多选绑定接收数据通道 / 回显通道）；按键控件支持自定义按下指令、松开指令、按住持续发送开关与间隔（`HoldButton` 长按接管触摸，不被外层滚动抢手势，按住期间按间隔持续重发按下指令、松开发送松开指令）；滑动条支持范围 / 步长 / 浮点 / 占位符；本地回显通道；控件配置本地 JSON 持久化。
-- ✅ 手柄式无线调试面板（调试页「手柄」子页签）：仿手机游戏 HUD 的深色面板，左下角虚拟轮盘（按住拖动按间隔持续发送方向 / 力度，支持 `%1` 角度 / `%2` 力度 / `%3` X / `%4` Y 占位符与自定义松开指令）+ 可自定义指令的技能按钮；「编辑」布局模式下可拖动技能按钮调整位置、点按轮盘或技能编辑指令、添加 / 删除技能，配置独立保存在 `debug_gamepad.json`。
-- ✅ 界面适配：Android 15+ edge-to-edge 下通过 `Ywa_MobileSystem`（WindowInsets）读取状态栏 / 手势导航栏真实高度，页面顶部与底部导航自动留出安全间距；底部悬浮胶囊导航 + SwipeView 左右滑动切页。
+- ✅ 调试页：顶部直接选择通信协议并连接；FireWater / KeyValue 数据解析；三段子页签（波形 / 控件 / 解析）；多通道实时波形（`WaveformItem` 自绘，**默认不绑定通道**，点击“选择通道”多选绑定接收数据通道 / 回显通道）；按键控件支持自定义按下指令、松开指令、按住持续发送开关与间隔（`HoldButton` 长按接管触摸，不被外层滚动抢手势，按住期间按间隔持续重发按下指令、松开发送松开指令）；滑动条支持范围 / 步长 / 浮点 / 占位符；本地回显通道；控件配置本地 JSON 持久化。
+- ✅ 手柄控制台（**全屏横屏独立界面**，调试页入口卡片进入）：仿手机游戏 HUD 的深色面板，进入时通过 `Ywa_MobileSystem` 请求传感器横屏 + 沉浸式隐藏系统栏，左上角「返回」或系统返回键恢复；左下角虚拟轮盘（按住拖动按间隔持续发送方向 / 力度，支持 `%1` 角度 / `%2` 力度 / `%3` X / `%4` Y 占位符与自定义松开指令）+ 可自定义指令的技能按钮；「编辑」布局模式下可拖动技能按钮调整位置、点按轮盘或技能在横屏底部抽屉编辑指令、添加 / 删除技能，配置独立保存在 `debug_gamepad.json`。
+- ✅ 界面适配：Android 15+ edge-to-edge 下通过 `Ywa_MobileSystem`（WindowInsets）读取状态栏 / 手势导航栏真实高度，页面顶部与底部导航自动留出安全间距；底部悬浮胶囊导航 + SwipeView 左右滑动切页；横屏手柄 HUD 按 `DisplayCutout` 左右安全区避让刘海 / 挖孔。
 - ✅ 账号：本地多账号注册 / 登录 / 记住登录状态 / 编辑昵称与签名 / 退出登录 / **从系统相册选择头像（读取 Android content:// 与本地文件，居中裁剪 256×256）**；数据保存在应用私有目录（accounts.json + avatars/）。
 - ✅ 设置：账号卡片、深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据（同时清理账号头像、调试控件、手柄面板、波形通道绑定、接收缓存）。
 - ✅ 图标与个性化资源：仅由 `Windows_App/Resource/MyLogo/WA.ico`、`WAjpg.jpg` 派生（启动图标 5 种密度 PNG + 自适应图标前景，应用内 Logo / 默认头像）。
@@ -33,7 +33,7 @@ Android_App/
    │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 手柄轮盘与技能按钮 / 松开指令 / 回显 / 波形绑定 / JSON 持久化）
    │  ├─ Ywa_MobileSettings.*  设置桥接（深浅模式 / 版本 / 清空本地数据）
    │  ├─ Ywa_MobileAccount.*   账号桥接（本地注册登录 / 资料 / 相册头像读取与裁剪）
-   │  └─ Ywa_MobileSystem.*    系统安全区桥接（Android WindowInsets：状态栏 / 导航栏高度）
+   │  └─ Ywa_MobileSystem.*    系统桥接（WindowInsets 安全区 / 挖孔避让；手柄横屏 + 沉浸式全屏的 JNI 屏幕方向控制）
    ├─ items/
    │  └─ Ywa_MobileWaveformItem.*  QQuickPaintedItem 波形绘制控件
    └─ qml/
@@ -47,10 +47,10 @@ Android_App/
       ├─ IconButton.qml        圆形图标按钮
       ├─ BottomSheet.qml       底部抽屉（编辑 / 登录 / 确认弹层）
       ├─ CommConfigPanel.qml   可折叠连接卡片（协议胶囊 / 状态 / 参数 / 蓝牙设备列表，通信页与调试页共用）
-      ├─ GamepadPad.qml        手柄式调试面板（虚拟轮盘 + 可拖动技能按钮 + 布局模式）
-      ├─ Main.qml              主窗口：无顶栏、按系统安全区留白，SwipeView 左右滑动 + 底部悬浮胶囊导航（图标 + 文字）
+      ├─ GamepadPad.qml        手柄控制台（全屏横屏 HUD：虚拟轮盘 + 可拖动技能按钮 + 布局模式 + 横屏编辑抽屉）
+      ├─ Main.qml              主窗口：无顶栏、按系统安全区留白，SwipeView 左右滑动 + 底部悬浮胶囊导航；手柄全屏横屏覆盖层与进入 / 退出
       ├─ CommPage.qml          通信页（顶部连接卡 + 聊天式接收区 + 底部输入栏）
-      ├─ DebugPage.qml         调试页（子页签：波形 / 控件 / 手柄 / 解析；通道胶囊绑定；FAB + 底部抽屉）
+      ├─ DebugPage.qml         调试页（手柄全屏入口 + 子页签：波形 / 控件 / 解析；通道胶囊绑定；FAB + 底部抽屉）
       └─ SettingsPage.qml      设置页（账号资料卡 + 列表式设置 + 底部抽屉登录 / 资料 / 清空确认）
 ```
 

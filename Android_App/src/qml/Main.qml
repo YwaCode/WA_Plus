@@ -5,39 +5,79 @@ import QtQuick.Layouts
 /**
  * 主窗口：全屏页面（SwipeView 支持左右滑动切换，顶部无标题栏）
  * + 底部悬浮胶囊导航（矢量图标 + 文字，选中项图标带主题色胶囊底）。
+ * 调试页的手柄入口会打开全屏横屏 HUD 覆盖层：进入时请求传感器横屏与沉浸式全屏，
+ * 退出（左上角「返回」或系统返回键）恢复跟随系统方向与系统栏。
  */
 ApplicationWindow {
     id: window
     visible: true
     width: 412
     height: 880
-    minimumWidth: 360
-    minimumHeight: 640
+    // 手柄全屏横屏时窗口高度只有约 400dp，最小尺寸不能按竖屏写死
+    minimumWidth: 320
+    minimumHeight: 320
     title: "WA+"
     color: theme.windowBase
 
     // 当前页索引：SwipeView 滑动与底部导航点击双向同步
     property int currentPage: 0
+    // 手柄全屏横屏界面是否显示
+    property bool gamepadVisible: false
     // Android 15+ 强制 edge-to-edge：按系统安全区给页面顶部 / 底部留白，避免内容压到状态栏和手势条
     readonly property int topInset: systemBridge.statusBarHeight
     readonly property int bottomInset: systemBridge.navigationBarHeight
 
     Theme { id: theme }
 
+    function openGamepad() {
+        window.gamepadVisible = true
+        systemBridge.enterGamepadMode()
+    }
+
+    function closeGamepad() {
+        window.gamepadVisible = false
+        systemBridge.exitGamepadMode()
+    }
+
     SwipeView {
         id: swipeView
         anchors.fill: parent
         anchors.topMargin: window.topInset + 8
-        interactive: true
+        interactive: !window.gamepadVisible
         currentIndex: window.currentPage
         onCurrentIndexChanged: window.currentPage = currentIndex
 
         CommPage { theme: theme }
-        DebugPage { theme: theme }
+        DebugPage {
+            theme: theme
+            onRequestGamepad: window.openGamepad()
+        }
         SettingsPage { theme: theme }
     }
 
+    // 全屏横屏手柄 HUD：盖住 SwipeView，配合 footer 隐藏占满整个窗口
+    GamepadPad {
+        id: gamepadScreen
+        anchors.fill: parent
+        z: 50
+        theme: theme
+        fullscreenMode: true
+        visible: window.gamepadVisible
+        enabled: window.gamepadVisible
+        focus: window.gamepadVisible
+        onRequestExit: window.closeGamepad()
+
+        Keys.onReleased: function(event) {
+            if (event.key === Qt.Key_Back)
+            {
+                event.accepted = true
+                window.closeGamepad()
+            }
+        }
+    }
+
     footer: Item {
+        visible: !window.gamepadVisible
         height: 80 + window.bottomInset
         width: parent ? parent.width : 0
 

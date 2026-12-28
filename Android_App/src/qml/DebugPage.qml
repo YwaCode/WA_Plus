@@ -4,16 +4,19 @@ import QtQuick.Layouts
 
 /**
  * 调试页（现代移动端布局）：
- * 顶部可折叠连接卡片 → 三段子页签（波形 / 控件 / 解析）→ 各子页占满剩余高度。
+ * 顶部可折叠连接卡片 → 手柄全屏横屏入口 → 三段子页签（波形 / 控件 / 解析）→ 各子页占满剩余高度。
  * - 波形：通道胶囊横向滚动、点选即绑定 / 取消（默认不绑定），波形占满主要区域；
  * - 控件：卡片式按键 / 滑动条 + 右下角悬浮 + 按钮打开底部抽屉添加；编辑也在底部抽屉完成；
- * - 解析：FireWater / KeyValue 切换 + 实时通道数值列表。
+ * - 解析：FireWater / KeyValue 切换 + 实时通道数值列表；
+ * - 手柄：不在竖屏页内嵌，点击入口卡片由 Main.qml 打开全屏横屏 HUD。
  */
 Item {
     id: page
     property QtObject theme
     property int debugTab: 0
     property var lastFrame: []
+
+    signal requestGamepad()
 
     // ---------------- 辅助函数 ----------------
     function boundChannelText() {
@@ -101,55 +104,6 @@ Item {
         editSheet.close()
     }
 
-    // ---------------- 手柄面板：轮盘 / 技能按钮编辑 ----------------
-    function openJoystickEdit() {
-        var cfg = debugBridge.joystick
-        joystickSheet.editCommand = cfg.command !== undefined ? cfg.command : "%1,%2"
-        joystickSheet.editReleaseCommand = cfg.releaseCommand !== undefined ? cfg.releaseCommand : "0"
-        joystickSheet.editAppendNewLine = cfg.appendNewLine !== false
-        joystickSheet.editIntervalMs = cfg.intervalMs !== undefined ? cfg.intervalMs : 60
-        joystickSheet.open()
-    }
-
-    function applyJoystickEdit() {
-        debugBridge.updateJoystick({
-            command: joystickSheet.editCommand,
-            releaseCommand: joystickSheet.editReleaseCommand,
-            appendNewLine: joystickSheet.editAppendNewLine,
-            intervalMs: joystickSheet.editIntervalMs
-        })
-        joystickSheet.close()
-    }
-
-    function openPadEdit(data) {
-        padEditSheet.buttonId = data.id
-        padEditSheet.editTitle = data.title
-        padEditSheet.editCommand = data.command
-        padEditSheet.editReleaseCommand = data.releaseCommand ? data.releaseCommand : ""
-        padEditSheet.editHoldRepeat = data.holdRepeat !== undefined ? data.holdRepeat : true
-        padEditSheet.editAppendNewLine = data.appendNewLine
-        padEditSheet.editIntervalMs = data.intervalMs
-        padEditSheet.errorText = ""
-        padEditSheet.open()
-    }
-
-    function applyPadEdit() {
-        if (padEditSheet.editTitle.trim().length === 0)
-        {
-            padEditSheet.errorText = "技能名称不能为空"
-            return
-        }
-        debugBridge.updatePadButton(padEditSheet.buttonId, {
-            title: padEditSheet.editTitle.trim(),
-            command: padEditSheet.editCommand,
-            releaseCommand: padEditSheet.editReleaseCommand,
-            holdRepeat: padEditSheet.editHoldRepeat,
-            appendNewLine: padEditSheet.editAppendNewLine,
-            intervalMs: padEditSheet.editIntervalMs
-        })
-        padEditSheet.close()
-    }
-
     Component.onCompleted: {
         waveform.setChannelNames(debugBridge.channelNames)
         waveform.setBoundChannels(debugBridge.boundChannels)
@@ -186,6 +140,68 @@ Item {
             expanded: false
         }
 
+        // ---------------- 手柄全屏横屏入口 ----------------
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 10
+            implicitHeight: 62
+            radius: page.theme.radiusLarge
+            color: entryMouse.pressed ? "#17233A" : "#101A2C"
+            border.width: 1
+            border.color: "#2B3D5C"
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    radius: 12
+                    color: "#1D4ED8"
+                    AppIcon {
+                        anchors.centerIn: parent
+                        name: "pulse"
+                        size: 20
+                        color: "#FFFFFF"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: "手柄控制台"
+                        color: "#F1F5F9"
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "全屏横屏 · 虚拟轮盘 + 技能按钮"
+                        color: "#94A8C6"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+                AppIcon {
+                    name: "chevron"
+                    size: 16
+                    color: "#94A8C6"
+                }
+            }
+
+            MouseArea {
+                id: entryMouse
+                anchors.fill: parent
+                onClicked: page.requestGamepad()
+            }
+        }
+
         // ---------------- 子页签（波形 / 控件 / 解析） ----------------
         Rectangle {
             Layout.fillWidth: true
@@ -207,8 +223,7 @@ Item {
                     model: [
                         { key: 0, label: "波形" },
                         { key: 1, label: "控件" },
-                        { key: 2, label: "手柄" },
-                        { key: 3, label: "解析" }
+                        { key: 2, label: "解析" }
                     ]
 
                     delegate: Rectangle {
@@ -567,14 +582,7 @@ Item {
                 }
             }
 
-            // ---------------- 2. 手柄（轮盘 + 技能按钮） ----------------
-            GamepadPad {
-                theme: page.theme
-                onRequestEditJoystick: page.openJoystickEdit()
-                onRequestEditPad: function(data) { page.openPadEdit(data) }
-            }
-
-            // ---------------- 3. 解析 ----------------
+            // ---------------- 2. 解析 ----------------
             Item {
                 ColumnLayout {
                     anchors.fill: parent
@@ -1134,271 +1142,6 @@ Item {
                 primary: true
                 text: "保存"
                 onClicked: page.applyEdit()
-            }
-        }
-    }
-
-    // ---------------- 轮盘设置抽屉 ----------------
-    BottomSheet {
-        id: joystickSheet
-        theme: page.theme
-        title: "轮盘指令设置"
-
-        property string editCommand: "%1,%2"
-        property string editReleaseCommand: "0"
-        property bool editAppendNewLine: true
-        property int editIntervalMs: 60
-
-        Text {
-            Layout.fillWidth: true
-            text: "按住拖动轮盘时按间隔持续发送轮盘指令，松开发送松开指令。\n占位符：%1 角度（0°=向右，逆时针增大）· %2 力度（0~100）· %3 横向 X（-100~100）· %4 纵向 Y（-100~100，向上为正）"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-
-        Text {
-            text: "轮盘指令（支持 \\n \\r \\t 转义）"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-        }
-        ElaTextField {
-            Layout.fillWidth: true
-            theme: page.theme
-            text: joystickSheet.editCommand
-            placeholderText: "例如 %1,%2 或 J:%1,%2"
-            onTextEdited: joystickSheet.editCommand = text
-        }
-
-        Text {
-            text: "松开指令（松开时发送，留空则不发送）"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-        }
-        ElaTextField {
-            Layout.fillWidth: true
-            theme: page.theme
-            text: joystickSheet.editReleaseCommand
-            placeholderText: "例如 0（留空则不发送）"
-            onTextEdited: joystickSheet.editReleaseCommand = text
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Text {
-                text: "持续发送间隔"
-                color: page.theme.textSecondary
-                font.pixelSize: 12
-            }
-            ElaTextField {
-                Layout.fillWidth: true
-                theme: page.theme
-                text: joystickSheet.editIntervalMs
-                horizontalAlignment: TextInput.AlignHCenter
-                inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 10; top: 10000 }
-                onEditingFinished: joystickSheet.editIntervalMs = parseInt(text) || 60
-            }
-            Text {
-                text: "ms"
-                color: page.theme.textSecondary
-                font.pixelSize: 12
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-
-            Text {
-                Layout.fillWidth: true
-                text: "发送时追加换行"
-                color: page.theme.textPrimary
-                font.pixelSize: 13
-            }
-            ElaSwitch {
-                theme: page.theme
-                checked: joystickSheet.editAppendNewLine
-                onToggled: function(value) { joystickSheet.editAppendNewLine = value }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Layout.topMargin: 2
-            Layout.bottomMargin: 6
-
-            Item { Layout.fillWidth: true }
-            ElaButton {
-                theme: page.theme
-                primary: false
-                text: "取消"
-                onClicked: joystickSheet.close()
-            }
-            ElaButton {
-                theme: page.theme
-                primary: true
-                text: "保存"
-                onClicked: page.applyJoystickEdit()
-            }
-        }
-    }
-
-    // ---------------- 技能按钮编辑抽屉 ----------------
-    BottomSheet {
-        id: padEditSheet
-        theme: page.theme
-        title: "编辑技能按钮"
-
-        property string buttonId: ""
-        property string editTitle: ""
-        property string editCommand: ""
-        property string editReleaseCommand: ""
-        property bool editHoldRepeat: true
-        property bool editAppendNewLine: true
-        property int editIntervalMs: 100
-        property string errorText: ""
-
-        Text {
-            text: "技能名称"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-        }
-        ElaTextField {
-            Layout.fillWidth: true
-            theme: page.theme
-            text: padEditSheet.editTitle
-            placeholderText: "技能按钮上显示的名称"
-            onTextEdited: padEditSheet.editTitle = text
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: "按住指令（按住时持续发送，支持 \\n \\r \\t 转义）"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-        ElaTextField {
-            Layout.fillWidth: true
-            theme: page.theme
-            text: padEditSheet.editCommand
-            placeholderText: "例如 1"
-            onTextEdited: padEditSheet.editCommand = text
-        }
-
-        Text {
-            Layout.fillWidth: true
-            text: "松开指令（松开时发送，留空则不发送）"
-            color: page.theme.textSecondary
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-        ElaTextField {
-            Layout.fillWidth: true
-            theme: page.theme
-            text: padEditSheet.editReleaseCommand
-            placeholderText: "例如 0（留空则不发送）"
-            onTextEdited: padEditSheet.editReleaseCommand = text
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-
-            Text {
-                Layout.fillWidth: true
-                text: "按住时持续发送按住指令"
-                color: page.theme.textPrimary
-                font.pixelSize: 13
-            }
-            ElaSwitch {
-                theme: page.theme
-                checked: padEditSheet.editHoldRepeat
-                onToggled: function(value) { padEditSheet.editHoldRepeat = value }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            visible: padEditSheet.editHoldRepeat
-            spacing: 8
-
-            Text {
-                text: "持续发送间隔"
-                color: page.theme.textSecondary
-                font.pixelSize: 12
-            }
-            ElaTextField {
-                Layout.fillWidth: true
-                theme: page.theme
-                text: padEditSheet.editIntervalMs
-                horizontalAlignment: TextInput.AlignHCenter
-                inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 10; top: 10000 }
-                onEditingFinished: padEditSheet.editIntervalMs = parseInt(text) || 100
-            }
-            Text {
-                text: "ms"
-                color: page.theme.textSecondary
-                font.pixelSize: 12
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-
-            Text {
-                Layout.fillWidth: true
-                text: "发送时追加换行"
-                color: page.theme.textPrimary
-                font.pixelSize: 13
-            }
-            ElaSwitch {
-                theme: page.theme
-                checked: padEditSheet.editAppendNewLine
-                onToggled: function(value) { padEditSheet.editAppendNewLine = value }
-            }
-        }
-
-        Text {
-            visible: padEditSheet.errorText.length > 0
-            Layout.fillWidth: true
-            text: padEditSheet.errorText
-            color: page.theme.danger
-            font.pixelSize: 12
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Layout.topMargin: 2
-            Layout.bottomMargin: 6
-
-            ElaButton {
-                theme: page.theme
-                primary: false
-                danger: true
-                small: true
-                text: "删除技能"
-                onClicked: {
-                    debugBridge.removePadButton(padEditSheet.buttonId)
-                    padEditSheet.close()
-                }
-            }
-            Item { Layout.fillWidth: true }
-            ElaButton {
-                theme: page.theme
-                primary: false
-                text: "取消"
-                onClicked: padEditSheet.close()
-            }
-            ElaButton {
-                theme: page.theme
-                primary: true
-                text: "保存"
-                onClicked: page.applyPadEdit()
             }
         }
     }
