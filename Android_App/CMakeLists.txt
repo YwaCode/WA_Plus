@@ -67,6 +67,7 @@ qt_add_executable(WA_Mobile
 
 target_include_directories(WA_Mobile PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/bridge"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/items"
     "${YWA_SHARED_FUNCTION_DIR}"
 )
 

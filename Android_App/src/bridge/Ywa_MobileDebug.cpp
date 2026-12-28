@@ -207,7 +207,7 @@ void Ywa_MobileDebug::updateControl(const QString& id, const QVariantMap& fields
     }
     if (fields.contains(QStringLiteral("intervalMs")))
     {
-        control.intervalMs = qBound(10, fields.value(QStringLiteral("intervalMs")).toInt(control.intervalMs), 10000);
+        control.intervalMs = qBound(10, fields.value(QStringLiteral("intervalMs")).toInt(), 10000);
     }
     if (fields.contains(QStringLiteral("min")))
     {
