@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/logos">
+        <file alias="WA.ico">Resource/MyLogo/WA.ico</file>
+        <file alias="WAjpg.jpg">Resource/MyLogo/WAjpg.jpg</file>
+        <file alias="Miku.png">Resource/MyLogo/Miku.png</file>
+        <file alias="Miku.gif">Resource/MyLogo/Miku.gif</file>
+        <file alias="WorldTree.jpg">Resource/MyLogo/WorldTree.jpg</file>
+        <file alias="WorldTree.gif">Resource/MyLogo/WorldTree.gif</file>
+    </qresource>
+</RCC>

@@ -1,0 +1,25 @@
+<RCC>
+    <!--
+        库代码用到的资源：ElaAwesome 图标字体 + 4 张图片 + 9 个中文字体（合计约 141MB）。
+        注意：本 qrc 通过 CMake 的 qt6_add_big_resources 编译（见同目录上层 CMakeLists.txt），
+        rcc 直接产出二进制目标文件，不会生成上百 MB 的 C++ 数组，
+        因此不会触发 MSVC “编译器的堆空间不足(C1060)”。
+        运行时资源路径：:/include/Font/xxx.ttf
+    -->
+    <qresource prefix="/include">
+        <file>Image/Cirno.jpg</file>
+        <file>Image/Moon.jpg</file>
+        <file>Image/noise.png</file>
+        <file>Image/MicaBase.png</file>
+        <file>Font/ElaAwesome.ttf</file>
+        <file>Font/canglangxingkai.ttf</file>
+        <file>Font/chenguangshoushu.ttf</file>
+        <file>Font/huafengzhensongjianti.ttf</file>
+        <file>Font/jianqishoushu.ttf</file>
+        <file>Font/jiuxiaoshoushu.ttf</file>
+        <file>Font/longmenshoushu.ttf</file>
+        <file>Font/longtengkaishu.ttf</file>
+        <file>Font/shengyikaiti.ttf</file>
+        <file>Font/zihunfangxianfengti.ttf</file>
+    </qresource>
+</RCC>

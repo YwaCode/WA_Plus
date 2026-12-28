@@ -1,0 +1,31 @@
+# Visual Studio 本地缓存与数据库（会被 VS 自身占用，不能提交）
+.vs/
+*.vsidx
+*.VC.db
+*.VC.db-shm
+*.VC.db-wal
+*.VC.opendb
+*.suo
+*.user
+*.aps
+*.ipch
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.tlog
+
+# CMake / 编译输出
+out/
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# 运行时输出目录（可执行程序、动态库、配置与模型数据等）
+bin/
+
+# 本地工作记录与 Python 缓存
+.workbuddy/
+__pycache__/
+*.pyc
