@@ -1,4 +1,4 @@
-# Lcoalsource：ElaWidgetTools 组件库，编译为动态库供 application_code 调用
+# Lcoalsource：ElaWidgetTools 组件库，编译为动态库供 Windows_App 调用
 file(GLOB_RECURSE ELA_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 file(GLOB_RECURSE ELA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 

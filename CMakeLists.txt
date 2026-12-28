@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-# 顶层工程：统一管理 Lcoalsource（动态库）与 application_code（可执行程序）
+# 顶层工程：统一管理 Lcoalsource（动态库）与 Windows_App（可执行程序）
 project(WA+ VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -60,10 +60,10 @@ message(STATUS "可执行输出   : ${YWA_BIN_DIR}")
 
 # ---------------------------------------------------------------- 子工程
 add_subdirectory(Lcoalsource)      # 生成 ElaWidgetTools 动态库
-add_subdirectory(application_code) # 生成主程序 exe（输出到 bin）
+add_subdirectory(Windows_App) # 生成主程序 exe（输出到 bin）
 
 # ---------------------------------------------------------------- WebEngine 兜底
-# 防止 application_code/CMakeLists.txt 中的 WebEngine 配置被覆盖丢失，这里检测并补齐
+# 防止 Windows_App/CMakeLists.txt 中的 WebEngine 配置被覆盖丢失，这里检测并补齐
 set(_ywa_app_target "")
 if(TARGET "WA+")
     set(_ywa_app_target "WA+")
@@ -83,11 +83,11 @@ endif()
 
 # ---------------------------------------------------------------- Three.js 资源
 # 配置阶段直接把 Resource/3d 下的 three.min.js、OBJLoader.js、GLTFLoader.js 复制到 bin/3d
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/application_code/Resource/3d/"
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Windows_App/Resource/3d/"
      DESTINATION "${YWA_BIN_DIR}/3d")
 
 # YOLO 训练 / 推理 Python 驱动脚本，配置阶段复制到 bin/yolo
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/application_code/Resource/yolo/"
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Windows_App/Resource/yolo/"
      DESTINATION "${YWA_BIN_DIR}/yolo")
 
 
