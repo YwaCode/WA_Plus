@@ -3,101 +3,102 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
- * 调试页：通信协议（TCP 客户端 / TCP 服务端 / UDP / 蓝牙，与通信页共享同一连接）
- * + 数据解析（FireWater / KeyValue）+ 多通道波形（默认不绑定通道，可多选绑定接收数据通道）
- * + 按键 / 滑动条控件（按下指令、松开指令、按住持续发送间隔、本地回显均可自定义）。
+ * 调试页（现代移动端布局）：
+ * 顶部可折叠连接卡片 → 三段子页签（波形 / 控件 / 解析）→ 各子页占满剩余高度。
+ * - 波形：通道胶囊横向滚动、点选即绑定 / 取消（默认不绑定），波形占满主要区域；
+ * - 控件：卡片式按键 / 滑动条 + 右下角悬浮 + 按钮打开底部抽屉添加；编辑也在底部抽屉完成；
+ * - 解析：FireWater / KeyValue 切换 + 实时通道数值列表。
  */
 Item {
     id: page
     property QtObject theme
+    property int debugTab: 0
+    property var lastFrame: []
 
     // ---------------- 辅助函数 ----------------
-    function channelListText() {
-        if (debugBridge.channelNames.length === 0)
-            return "等待数据帧…"
-        var parts = []
-        for (var i = 0; i < debugBridge.channelNames.length && i < 8; ++i)
-            parts.push(debugBridge.channelNames[i])
-        return parts.join(" · ")
-    }
-
     function boundChannelText() {
         if (debugBridge.boundChannels.length === 0)
-            return "未绑定通道：波形图默认不显示曲线，点击“选择通道”绑定接收到的数据通道"
+            return "未绑定通道：点击上方通道胶囊即可绑定，波形默认不显示任何曲线"
         var parts = []
         for (var i = 0; i < debugBridge.boundChannels.length; ++i)
             parts.push(debugBridge.boundChannels[i])
-        return "已绑定通道：" + parts.join(" · ")
+        return "已绑定 " + debugBridge.boundChannels.length + " 个通道：" + parts.join(" · ")
     }
 
     function controlHint(data) {
         var text = ""
         if (data.type === "button")
         {
-            text = "按下：" + (data.command.length > 0 ? data.command : "（空）")
-                + "  ·  松开：" + (data.releaseCommand.length > 0 ? data.releaseCommand : "不发送")
-            text += data.holdRepeat ? "  ·  按住持续 " + data.intervalMs + "ms" : "  ·  单次发送"
+            text = "按下 " + (data.command.length > 0 ? data.command : "（空）")
+                + " · 松开 " + (data.releaseCommand.length > 0 ? data.releaseCommand : "不发送")
+            text += data.holdRepeat ? " · 按住每 " + data.intervalMs + "ms 重发" : " · 单次发送"
         }
         else
         {
-            text = "命令：" + data.command
+            text = "取值命令 " + data.command
         }
         if (data.echoEnabled)
-            text += "  ·  回显：" + data.echoChannel
+            text += " · 回显 " + data.echoChannel
         return text
     }
 
+    function formatValue(v) {
+        if (v === undefined || v === null)
+            return "--"
+        var n = Number(v)
+        if (!isFinite(n))
+            return String(v)
+        return Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : n.toFixed(2)
+    }
+
     function openEdit(data) {
-        editOverlay.controlId = data.id
-        editOverlay.controlType = data.type
-        editOverlay.editTitle = data.title
-        editOverlay.editCommand = data.command
-        editOverlay.editReleaseCommand = data.releaseCommand ? data.releaseCommand : ""
-        editOverlay.editHoldRepeat = data.holdRepeat !== undefined ? data.holdRepeat : true
-        editOverlay.editAppendNewLine = data.appendNewLine
-        editOverlay.editEchoEnabled = data.echoEnabled
-        editOverlay.editEchoChannel = data.echoChannel
-        editOverlay.editIntervalMs = data.intervalMs
-        editOverlay.editMin = data.minValue
-        editOverlay.editMax = data.maxValue
-        editOverlay.editStep = data.step
-        editOverlay.editDecimal = data.decimal
-        editOverlay.errorText = ""
-        editOverlay.visible = true
+        editSheet.controlId = data.id
+        editSheet.controlType = data.type
+        editSheet.title = data.type === "slider" ? "编辑滑动条" : "编辑按键"
+        editSheet.editTitle = data.title
+        editSheet.editCommand = data.command
+        editSheet.editReleaseCommand = data.releaseCommand ? data.releaseCommand : ""
+        editSheet.editHoldRepeat = data.holdRepeat !== undefined ? data.holdRepeat : true
+        editSheet.editAppendNewLine = data.appendNewLine
+        editSheet.editEchoEnabled = data.echoEnabled
+        editSheet.editEchoChannel = data.echoChannel
+        editSheet.editIntervalMs = data.intervalMs
+        editSheet.editMin = data.minValue
+        editSheet.editMax = data.maxValue
+        editSheet.editStep = data.step
+        editSheet.editDecimal = data.decimal
+        editSheet.errorText = ""
+        editSheet.open()
     }
 
     function applyEdit() {
-        if (editOverlay.editTitle.trim().length === 0)
+        if (editSheet.editTitle.trim().length === 0)
         {
-            editOverlay.errorText = "名称不能为空"
+            editSheet.errorText = "控件名称不能为空"
             return
         }
         var fields = {
-            title: editOverlay.editTitle.trim(),
-            command: editOverlay.editCommand,
-            appendNewLine: editOverlay.editAppendNewLine,
-            echoEnabled: editOverlay.editEchoEnabled,
-            echoChannel: editOverlay.editEchoChannel.trim(),
-            intervalMs: editOverlay.editIntervalMs
+            title: editSheet.editTitle.trim(),
+            command: editSheet.editCommand,
+            appendNewLine: editSheet.editAppendNewLine,
+            echoEnabled: editSheet.editEchoEnabled,
+            echoChannel: editSheet.editEchoChannel.trim(),
+            intervalMs: editSheet.editIntervalMs
         }
-        if (editOverlay.controlType === "button")
+        if (editSheet.controlType === "button")
         {
-            fields.releaseCommand = editOverlay.editReleaseCommand
-            fields.holdRepeat = editOverlay.editHoldRepeat
+            fields.releaseCommand = editSheet.editReleaseCommand
+            fields.holdRepeat = editSheet.editHoldRepeat
         }
         else
         {
-            fields.min = editOverlay.editMin
-            fields.max = editOverlay.editMax
-            fields.step = editOverlay.editStep
-            fields.decimal = editOverlay.editDecimal
+            fields.min = editSheet.editMin
+            fields.max = editSheet.editMax
+            fields.step = editSheet.editStep
+            fields.decimal = editSheet.editDecimal
         }
-        debugBridge.updateControl(editOverlay.controlId, fields)
-        editOverlay.visible = false
-    }
-
-    function openBindOverlay() {
-        bindOverlay.visible = true
+        debugBridge.updateControl(editSheet.controlId, fields)
+        editSheet.close()
     }
 
     Component.onCompleted: {
@@ -108,6 +109,7 @@ Item {
     Connections {
         target: debugBridge
         function onFrameValues(values) {
+            page.lastFrame = values
             waveform.appendFrame(values)
         }
         function onChannelNamesChanged() {
@@ -122,170 +124,94 @@ Item {
         target: settingsBridge
         function onClearRequested() {
             waveform.clear()
+            page.lastFrame = []
         }
     }
 
-    // ---------------- 主滚动内容 ----------------
-    ScrollView {
-        id: scroll
+    ColumnLayout {
         anchors.fill: parent
-        clip: true
-        contentWidth: availableWidth
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        spacing: 0
 
-        ColumnLayout {
-            width: Math.min(scroll.availableWidth, 560)
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 14
+        CommConfigPanel {
+            theme: page.theme
+            expanded: false
+        }
 
-            // 通信协议（与通信页共享同一条连接，支持 TCP / UDP / 蓝牙）
-            CommConfigPanel { theme: page.theme }
+        // ---------------- 子页签（波形 / 控件 / 解析） ----------------
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 10
+            implicitHeight: 42
+            radius: 21
+            color: page.theme.fieldBase
+            border.width: 1
+            border.color: page.theme.fieldBorder
 
-            // ---------------- 数据解析卡片 ----------------
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                radius: page.theme.radiusLarge
-                color: page.theme.cardBase
-                border.width: 1
-                border.color: page.theme.cardBorder
-                implicitHeight: parseColumn.implicitHeight + 32
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 3
 
-                ColumnLayout {
-                    id: parseColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 16
-                    spacing: 12
+                Repeater {
+                    model: [
+                        { key: 0, label: "波形" },
+                        { key: 1, label: "控件" },
+                        { key: 2, label: "解析" }
+                    ]
 
-                    RowLayout {
+                    delegate: Rectangle {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 18
+                        color: page.debugTab === modelData.key ? page.theme.cardBase : "transparent"
 
                         Text {
-                            text: "数据解析"
-                            color: page.theme.textPrimary
-                            font.pixelSize: 15
-                            font.weight: Font.Medium
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            color: page.debugTab === modelData.key ? page.theme.primary : page.theme.textSecondary
+                            font.pixelSize: 13
+                            font.weight: page.debugTab === modelData.key ? Font.DemiBold : Font.Normal
                         }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: debugBridge.format === "keyvalue" ? "键值对文本" : "FireWater 多通道"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
-                        }
-                    }
 
-                    // 数据格式切换（分段按钮）
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 42
-                        radius: page.theme.radius
-                        color: page.theme.fieldBase
-                        border.width: 1
-                        border.color: page.theme.fieldBorder
-
-                        RowLayout {
+                        MouseArea {
                             anchors.fill: parent
-                            anchors.margins: 3
-                            spacing: 3
-
-                            Repeater {
-                                model: [
-                                    { key: "firewater", label: "FireWater" },
-                                    { key: "keyvalue", label: "KeyValue" }
-                                ]
-
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    radius: page.theme.radius - 2
-                                    color: debugBridge.format === modelData.key
-                                        ? page.theme.primary
-                                        : (formatMouse.containsMouse ? page.theme.hover : "transparent")
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: debugBridge.format === modelData.key
-                                            ? page.theme.primaryText : page.theme.textPrimary
-                                        font.pixelSize: 13
-                                        font.weight: debugBridge.format === modelData.key ? Font.Medium : Font.Normal
-                                    }
-
-                                    MouseArea {
-                                        id: formatMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        onClicked: debugBridge.format = modelData.key
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Text {
-                            text: "通道"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: page.channelListText()
-                            color: page.theme.textPrimary
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
+                            onClicked: page.debugTab = modelData.key
                         }
                     }
                 }
             }
+        }
 
-            // ---------------- 实时波形卡片 ----------------
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                radius: page.theme.radiusLarge
-                color: page.theme.cardBase
-                border.width: 1
-                border.color: page.theme.cardBorder
-                implicitHeight: waveColumn.implicitHeight + 32
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: page.debugTab
 
+            // ---------------- 0. 波形 ----------------
+            Item {
                 ColumnLayout {
-                    id: waveColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 16
-                    spacing: 10
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 10
+                    spacing: 8
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: 6
 
                         Text {
-                            text: "实时波形"
-                            color: page.theme.textPrimary
-                            font.pixelSize: 15
-                            font.weight: Font.Medium
+                            text: "通道绑定"
+                            color: page.theme.textSecondary
+                            font.pixelSize: 12
                         }
                         Item { Layout.fillWidth: true }
-                        ElaButton {
+                        PillChip {
                             theme: page.theme
-                            primary: false
-                            small: true
-                            text: "选择通道"
-                            onClicked: page.openBindOverlay()
-                        }
-                        ElaButton {
-                            theme: page.theme
-                            primary: false
-                            small: true
+                            compact: true
                             text: "清空波形"
                             onClicked: {
                                 debugBridge.resetEngine()
@@ -294,19 +220,74 @@ Item {
                         }
                     }
 
+                    // 通道胶囊：横向滑动，点选即绑定 / 取消
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Flickable {
+                            id: channelFlick
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 32
+                            clip: true
+                            contentWidth: channelChips.width
+                            contentHeight: height
+                            boundsBehavior: Flickable.StopAtBounds
+                            interactive: contentWidth > width
+                            flickableDirection: Flickable.HorizontalFlick
+
+                            Row {
+                                id: channelChips
+                                height: 32
+                                spacing: 6
+
+                                Repeater {
+                                    model: debugBridge.channelNames
+
+                                    delegate: PillChip {
+                                        theme: page.theme
+                                        compact: true
+                                        text: modelData
+                                        selected: debugBridge.boundChannels.indexOf(modelData) >= 0
+                                        accent: true
+                                        onClicked: debugBridge.toggleBoundChannel(modelData)
+                                    }
+                                }
+                            }
+                        }
+
+                        IconButton {
+                            theme: page.theme
+                            icon: "trash"
+                            size: 34
+                            enabled: debugBridge.boundChannels.length > 0
+                            onClicked: debugBridge.clearBoundChannels()
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: debugBridge.channelNames.length === 0
+                        text: "暂无通道：连接 TCP / UDP / 蓝牙并接收数据后，可在这里选择要显示的通道"
+                        color: page.theme.textSecondary
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 240
-                        radius: page.theme.radius
-                        color: page.theme.fieldBase
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: 180
+                        radius: page.theme.radiusLarge
+                        color: page.theme.cardBase
                         border.width: 1
-                        border.color: page.theme.fieldBorder
+                        border.color: page.theme.cardBorder
                         clip: true
 
                         WaveformItem {
                             id: waveform
                             anchors.fill: parent
-                            anchors.margins: 8
+                            anchors.margins: 12
                             textColor: page.theme.textSecondary
                             gridColor: page.theme.divider
                         }
@@ -322,168 +303,528 @@ Item {
                 }
             }
 
-            // ---------------- 调试控件卡片 ----------------
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                radius: page.theme.radiusLarge
-                color: page.theme.cardBase
-                border.width: 1
-                border.color: page.theme.cardBorder
-                implicitHeight: controlsColumn.implicitHeight + 32
+            // ---------------- 1. 控件 ----------------
+            Item {
+                id: controlsTab
 
-                ColumnLayout {
-                    id: controlsColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 16
-                    spacing: 10
+                ScrollView {
+                    anchors.fill: parent
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
+                    ColumnLayout {
+                        width: Math.min(parent.width, 560)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 10
 
-                        Text {
-                            text: "调试控件"
-                            color: page.theme.textPrimary
-                            font.pixelSize: 15
-                            font.weight: Font.Medium
-                        }
-                        Item { Layout.fillWidth: true }
-                        ElaButton {
-                            theme: page.theme
-                            primary: false
-                            small: true
-                            text: "添加按键"
-                            onClicked: debugBridge.addControl("button")
-                        }
-                        ElaButton {
-                            theme: page.theme
-                            primary: false
-                            small: true
-                            text: "添加滑动条"
-                            onClicked: debugBridge.addControl("slider")
-                        }
-                    }
+                        Repeater {
+                            model: debugBridge.controls
 
-                    Repeater {
-                        model: debugBridge.controls
+                            delegate: Rectangle {
+                                id: controlCard
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 12
+                                Layout.rightMargin: 12
+                                Layout.topMargin: index === 0 ? 10 : 0
+                                radius: page.theme.radiusLarge
+                                color: page.theme.cardBase
+                                border.width: 1
+                                border.color: page.theme.cardBorder
+                                implicitHeight: cardColumn.implicitHeight + 24
 
-                        delegate: Rectangle {
-                            id: controlCard
-                            Layout.fillWidth: true
-                            radius: 10
-                            color: page.theme.fieldBase
-                            border.width: 1
-                            border.color: page.theme.fieldBorder
-                            implicitHeight: cardColumn.implicitHeight + 24
+                                property real sliderValue: 0
 
-                            property real sliderValue: 0
-
-                            ColumnLayout {
-                                id: cardColumn
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 12
-                                spacing: 8
-
-                                RowLayout {
-                                    Layout.fillWidth: true
+                                ColumnLayout {
+                                    id: cardColumn
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 12
                                     spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.type === "slider"
+                                                ? modelData.title + " · " + Math.round(controlCard.sliderValue)
+                                                : modelData.title
+                                            color: page.theme.textPrimary
+                                            font.pixelSize: 15
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+                                        IconButton {
+                                            theme: page.theme
+                                            icon: "edit"
+                                            size: 34
+                                            onClicked: page.openEdit(modelData)
+                                        }
+                                        IconButton {
+                                            theme: page.theme
+                                            icon: "trash"
+                                            size: 34
+                                            danger: true
+                                            onClicked: debugBridge.removeControl(modelData.id)
+                                        }
+                                    }
+
+                                    // 按键：按下发送按下指令（按住持续发送），松开停止并发送松开指令
+                                    ElaButton {
+                                        visible: modelData.type === "button"
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 56
+                                        theme: page.theme
+                                        primary: true
+                                        text: modelData.title
+                                        onPressedChanged: {
+                                            if (visible)
+                                                debugBridge.buttonPressed(modelData.id, pressed)
+                                        }
+                                    }
+
+                                    // 滑动条：自定义主题色轨道与滑块
+                                    Slider {
+                                        id: sliderControl
+                                        visible: modelData.type === "slider"
+                                        Layout.fillWidth: true
+                                        implicitHeight: 40
+                                        topPadding: 8
+                                        bottomPadding: 8
+                                        from: 0
+                                        to: 100
+                                        value: 0
+                                        stepSize: 1
+                                        snapMode: Slider.SnapAlways
+
+                                        background: Rectangle {
+                                            x: sliderControl.leftPadding
+                                            y: sliderControl.topPadding + (sliderControl.availableHeight - height) / 2
+                                            width: sliderControl.availableWidth
+                                            height: 6
+                                            radius: 3
+                                            color: page.theme.fieldBorder
+
+                                            Rectangle {
+                                                width: sliderControl.visualPosition * parent.width
+                                                height: parent.height
+                                                radius: 3
+                                                color: page.theme.primary
+                                            }
+                                        }
+                                        handle: Rectangle {
+                                            x: sliderControl.leftPadding + sliderControl.visualPosition * (sliderControl.availableWidth - width)
+                                            y: sliderControl.topPadding + (sliderControl.availableHeight - height) / 2
+                                            width: 24
+                                            height: 24
+                                            radius: 12
+                                            color: "#FFFFFF"
+                                            border.width: 2
+                                            border.color: page.theme.primary
+                                        }
+
+                                        onValueChanged: controlCard.sliderValue = value
+                                        onMoved: debugBridge.sliderChanged(modelData.id, value)
+                                    }
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: modelData.type === "slider"
-                                            ? modelData.title + " · " + Math.round(controlCard.sliderValue)
-                                            : modelData.title
-                                        color: page.theme.textPrimary
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
+                                        text: page.controlHint(modelData)
+                                        color: page.theme.textSecondary
+                                        font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }
-                                    ElaButton {
-                                        theme: page.theme
-                                        primary: false
-                                        small: true
-                                        text: "编辑"
-                                        onClicked: page.openEdit(modelData)
-                                    }
-                                    ElaButton {
-                                        theme: page.theme
-                                        primary: false
-                                        danger: true
-                                        small: true
-                                        text: "删除"
-                                        onClicked: debugBridge.removeControl(modelData.id)
-                                    }
                                 }
+                            }
+                        }
 
-                                // 按键：按下发送按下指令（可按住持续发送），松开停止并发送松开指令
-                                ElaButton {
-                                    visible: modelData.type === "button"
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 50
-                                    theme: page.theme
-                                    primary: true
-                                    text: modelData.title
-                                    onPressedChanged: {
-                                        if (visible)
-                                            debugBridge.buttonPressed(modelData.id, pressed)
-                                    }
+                        // 空状态
+                        Rectangle {
+                            visible: debugBridge.controls.length === 0
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            Layout.topMargin: 10
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: emptyColumn.implicitHeight + 36
+
+                            ColumnLayout {
+                                id: emptyColumn
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 16
+                                anchors.topMargin: 18
+                                spacing: 8
+
+                                AppIcon {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    name: "pulse"
+                                    size: 30
+                                    color: page.theme.textCategory
                                 }
-
-                                // 滑动条：拖动实时发送并回显数值
-                                Slider {
-                                    id: sliderControl
-                                    visible: modelData.type === "slider"
-                                    Layout.fillWidth: true
-                                    from: 0
-                                    to: 100
-                                    value: 0
-                                    stepSize: 1
-                                    snapMode: Slider.SnapAlways
-                                    onValueChanged: controlCard.sliderValue = value
-                                    onMoved: debugBridge.sliderChanged(modelData.id, value)
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "还没有调试控件"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Medium
                                 }
-
                                 Text {
                                     Layout.fillWidth: true
-                                    text: page.controlHint(modelData)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "点击右下角 + 添加按键或滑动条"
                                     color: page.theme.textSecondary
                                     font.pixelSize: 12
-                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        // 给右下角悬浮按钮留出空间
+                        Item { Layout.preferredHeight: 84 }
+                    }
+                }
+
+                // 悬浮添加按钮（FAB）
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 18
+                    anchors.bottomMargin: 18
+                    width: 56
+                    height: 56
+                    radius: 28
+                    color: fabMouse.pressed ? page.theme.primaryPress : page.theme.primary
+                    scale: fabMouse.pressed ? 0.94 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 90 } }
+
+                    AppIcon {
+                        anchors.centerIn: parent
+                        name: "plus"
+                        size: 24
+                        color: page.theme.primaryText
+                    }
+
+                    MouseArea {
+                        id: fabMouse
+                        anchors.fill: parent
+                        onClicked: addSheet.open()
+                    }
+                }
+            }
+
+            // ---------------- 2. 解析 ----------------
+            Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 10
+                    spacing: 10
+
+                    // 数据格式切换
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        radius: 20
+                        color: page.theme.fieldBase
+                        border.width: 1
+                        border.color: page.theme.fieldBorder
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            spacing: 3
+
+                            Repeater {
+                                model: [
+                                    { key: "firewater", label: "FireWater 多通道" },
+                                    { key: "keyvalue", label: "KeyValue 键值对" }
+                                ]
+
+                                delegate: Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: 17
+                                    color: debugBridge.format === modelData.key ? page.theme.primary : "transparent"
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: debugBridge.format === modelData.key
+                                            ? page.theme.primaryText : page.theme.textPrimary
+                                        font.pixelSize: 12
+                                        font.weight: debugBridge.format === modelData.key ? Font.Medium : Font.Normal
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: debugBridge.format = modelData.key
+                                    }
                                 }
                             }
                         }
                     }
 
-                    Text {
+                    RowLayout {
                         Layout.fillWidth: true
-                        visible: debugBridge.controls.length === 0
-                        text: "还没有调试控件，点击上方按钮添加"
-                        color: page.theme.textSecondary
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignHCenter
-                        Layout.topMargin: 6
-                        Layout.bottomMargin: 6
+                        spacing: 6
+
+                        Text {
+                            text: "实时通道值"
+                            color: page.theme.textPrimary
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: debugBridge.channelNames.length > 0
+                                ? "共 " + debugBridge.channelNames.length + " 个通道" : ""
+                            color: page.theme.textSecondary
+                            font.pixelSize: 12
+                        }
+                        PillChip {
+                            theme: page.theme
+                            compact: true
+                            text: "清空缓冲"
+                            onClicked: debugBridge.resetEngine()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: page.theme.radiusLarge
+                        color: page.theme.cardBase
+                        border.width: 1
+                        border.color: page.theme.cardBorder
+                        clip: true
+
+                        ScrollView {
+                            id: parseScroll
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            clip: true
+                            contentWidth: availableWidth
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                            ColumnLayout {
+                                width: parseScroll.availableWidth
+                                spacing: 6
+
+                                Repeater {
+                                    model: debugBridge.channelNames
+
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 46
+                                        radius: page.theme.radius
+                                        color: page.theme.fieldBase
+                                        border.width: 1
+                                        border.color: page.theme.fieldBorder
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            spacing: 8
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 6
+                                                Layout.preferredHeight: 6
+                                                radius: 3
+                                                color: page.theme.primary
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData
+                                                color: page.theme.textPrimary
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                text: page.lastFrame.length > index
+                                                    ? page.formatValue(page.lastFrame[index]) : "--"
+                                                color: page.theme.primary
+                                                font.pixelSize: 14
+                                                font.weight: Font.DemiBold
+                                                font.family: "monospace"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: debugBridge.channelNames.length === 0
+                                    text: "尚无通道数据\n连接设备并接收数据后，这里会实时显示各通道数值"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.Wrap
+                                    Layout.topMargin: 48
+                                    Layout.bottomMargin: 48
+                                }
+                            }
+                        }
                     }
                 }
             }
-
-            // 底部留白
-            Item { Layout.preferredHeight: 24 }
         }
     }
 
-    // ---------------- 控件编辑浮层 ----------------
-    Item {
-        id: editOverlay
-        anchors.fill: parent
-        visible: false
-        z: 20
+    // ---------------- 添加控件抽屉 ----------------
+    BottomSheet {
+        id: addSheet
+        theme: page.theme
+        title: "添加调试控件"
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 68
+            radius: page.theme.radiusLarge
+            color: addButtonMouse.pressed ? page.theme.press : page.theme.fieldBase
+            border.width: 1
+            border.color: page.theme.fieldBorder
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 12
+                    color: page.theme.primarySoft
+                    AppIcon {
+                        anchors.centerIn: parent
+                        name: "plus"
+                        size: 18
+                        color: page.theme.primary
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: "按键控件"
+                        color: page.theme.textPrimary
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "按下发送按下指令，可按住持续发送；松开时发送松开指令"
+                        color: page.theme.textSecondary
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+                AppIcon {
+                    name: "chevron"
+                    size: 16
+                    color: page.theme.textCategory
+                }
+            }
+
+            MouseArea {
+                id: addButtonMouse
+                anchors.fill: parent
+                onClicked: {
+                    addSheet.close()
+                    debugBridge.addControl("button")
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 68
+            radius: page.theme.radiusLarge
+            color: addSliderMouse.pressed ? page.theme.press : page.theme.fieldBase
+            border.width: 1
+            border.color: page.theme.fieldBorder
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 12
+                    color: page.theme.primarySoft
+                    AppIcon {
+                        anchors.centerIn: parent
+                        name: "pulse"
+                        size: 18
+                        color: page.theme.primary
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: "滑动条控件"
+                        color: page.theme.textPrimary
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "拖动时按 %1 占位符实时发送数值，支持范围 / 步长 / 浮点"
+                        color: page.theme.textSecondary
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+                AppIcon {
+                    name: "chevron"
+                    size: 16
+                    color: page.theme.textCategory
+                }
+            }
+
+            MouseArea {
+                id: addSliderMouse
+                anchors.fill: parent
+                onClicked: {
+                    addSheet.close()
+                    debugBridge.addControl("slider")
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            text: "添加后可在卡片上点击编辑按钮修改名称、指令、回显与范围等参数"
+            color: page.theme.textSecondary
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            Layout.topMargin: 2
+            Layout.bottomMargin: 8
+        }
+    }
+
+    // ---------------- 控件编辑抽屉 ----------------
+    BottomSheet {
+        id: editSheet
+        theme: page.theme
+        title: editSheet.controlType === "slider" ? "编辑滑动条" : "编辑按键"
 
         property string controlId: ""
         property string controlType: "button"
@@ -501,425 +842,243 @@ Item {
         property bool editDecimal: false
         property string errorText: ""
 
-        Rectangle {
-            anchors.fill: parent
-            color: "#000000"
-            opacity: 0.45
+        Text {
+            text: "控件名称"
+            color: page.theme.textSecondary
+            font.pixelSize: 12
+        }
+        ElaTextField {
+            Layout.fillWidth: true
+            theme: page.theme
+            text: editSheet.editTitle
+            placeholderText: "控件上显示的名称"
+            onTextEdited: editSheet.editTitle = text
+        }
 
-            MouseArea {
-                anchors.fill: parent
-                onClicked: editOverlay.visible = false
+        Text {
+            Layout.fillWidth: true
+            text: editSheet.controlType === "slider"
+                ? "取值命令（%1 或 % 代表实时数值，支持 \\n \\r \\t 转义）"
+                : "按下指令（支持 \\n \\r \\t 转义）"
+            color: page.theme.textSecondary
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
+        ElaTextField {
+            Layout.fillWidth: true
+            theme: page.theme
+            text: editSheet.editCommand
+            placeholderText: editSheet.controlType === "slider" ? "例如 S:%1" : "例如 1"
+            onTextEdited: editSheet.editCommand = text
+        }
+
+        // ----- 按键专属 -----
+        Text {
+            visible: editSheet.controlType === "button"
+            Layout.fillWidth: true
+            text: "松开指令（松开时发送，留空则不发送）"
+            color: page.theme.textSecondary
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
+        ElaTextField {
+            visible: editSheet.controlType === "button"
+            Layout.fillWidth: true
+            theme: page.theme
+            text: editSheet.editReleaseCommand
+            placeholderText: "例如 0（留空则不发送）"
+            onTextEdited: editSheet.editReleaseCommand = text
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: editSheet.controlType === "button"
+
+            Text {
+                Layout.fillWidth: true
+                text: "按住时持续发送按下指令"
+                color: page.theme.textPrimary
+                font.pixelSize: 13
+            }
+            ElaSwitch {
+                theme: page.theme
+                checked: editSheet.editHoldRepeat
+                onToggled: function(value) { editSheet.editHoldRepeat = value }
             }
         }
 
-        Rectangle {
-            width: Math.min(page.width - 40, 420)
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            radius: 14
-            color: page.theme.cardBase
-            border.width: 1
-            border.color: page.theme.cardBorder
-            implicitHeight: editColumn.implicitHeight + 32
-            clip: true
+        RowLayout {
+            Layout.fillWidth: true
+            visible: editSheet.controlType === "button" && editSheet.editHoldRepeat
+            spacing: 8
+
+            Text {
+                text: "持续发送间隔"
+                color: page.theme.textSecondary
+                font.pixelSize: 12
+            }
+            ElaTextField {
+                Layout.fillWidth: true
+                theme: page.theme
+                text: editSheet.editIntervalMs
+                horizontalAlignment: TextInput.AlignHCenter
+                inputMethodHints: Qt.ImhDigitsOnly
+                validator: IntValidator { bottom: 10; top: 10000 }
+                onEditingFinished: editSheet.editIntervalMs = parseInt(text) || 100
+            }
+            Text {
+                text: "ms"
+                color: page.theme.textSecondary
+                font.pixelSize: 12
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                Layout.fillWidth: true
+                text: "发送时追加换行"
+                color: page.theme.textPrimary
+                font.pixelSize: 13
+            }
+            ElaSwitch {
+                theme: page.theme
+                checked: editSheet.editAppendNewLine
+                onToggled: function(value) { editSheet.editAppendNewLine = value }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                Layout.fillWidth: true
+                text: "本地回显（作为波形通道）"
+                color: page.theme.textPrimary
+                font.pixelSize: 13
+            }
+            ElaSwitch {
+                theme: page.theme
+                checked: editSheet.editEchoEnabled
+                onToggled: function(value) { editSheet.editEchoEnabled = value }
+            }
+        }
+
+        ElaTextField {
+            visible: editSheet.editEchoEnabled
+            Layout.fillWidth: true
+            theme: page.theme
+            text: editSheet.editEchoChannel
+            placeholderText: "回显通道名（留空自动命名）"
+            onTextEdited: editSheet.editEchoChannel = text
+        }
+
+        // ----- 滑动条专属 -----
+        RowLayout {
+            Layout.fillWidth: true
+            visible: editSheet.controlType === "slider"
+            spacing: 8
 
             ColumnLayout {
-                id: editColumn
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 16
-                spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: editOverlay.controlType === "slider" ? "编辑滑动条" : "编辑按键"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
-                    }
-                    ElaButton {
-                        theme: page.theme
-                        primary: false
-                        small: true
-                        text: "关闭"
-                        onClicked: editOverlay.visible = false
-                    }
-                }
+                Layout.fillWidth: true
+                spacing: 4
 
                 Text {
-                    text: "控件名称"
+                    text: "最小值"
                     color: page.theme.textSecondary
                     font.pixelSize: 12
                 }
                 ElaTextField {
                     Layout.fillWidth: true
                     theme: page.theme
-                    text: editOverlay.editTitle
-                    placeholderText: "控件上显示的名称"
-                    onTextEdited: editOverlay.editTitle = text
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: editOverlay.controlType === "slider"
-                        ? "取值命令（%1 或 % 代表实时数值，支持 \\n \\r \\t 转义）"
-                        : "按下指令（支持 \\n \\r \\t 转义）"
-                    color: page.theme.textSecondary
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                }
-                ElaTextField {
-                    Layout.fillWidth: true
-                    theme: page.theme
-                    text: editOverlay.editCommand
-                    placeholderText: editOverlay.controlType === "slider" ? "例如 S:%1" : "例如 1"
-                    onTextEdited: editOverlay.editCommand = text
-                }
-
-                // 按键专属：松开指令 / 按住持续发送
-                Text {
-                    visible: editOverlay.controlType === "button"
-                    Layout.fillWidth: true
-                    text: "松开指令（松开按键时发送，留空则不发送）"
-                    color: page.theme.textSecondary
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                }
-                ElaTextField {
-                    visible: editOverlay.controlType === "button"
-                    Layout.fillWidth: true
-                    theme: page.theme
-                    text: editOverlay.editReleaseCommand
-                    placeholderText: "例如 0（留空则不发送）"
-                    onTextEdited: editOverlay.editReleaseCommand = text
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: editOverlay.controlType === "button"
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "按住时持续发送按下指令"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 13
-                    }
-                    ElaSwitch {
-                        theme: page.theme
-                        checked: editOverlay.editHoldRepeat
-                        onToggled: function(value) { editOverlay.editHoldRepeat = value }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: editOverlay.controlType === "button" && editOverlay.editHoldRepeat
-                    spacing: 8
-
-                    Text {
-                        text: "持续发送间隔"
-                        color: page.theme.textSecondary
-                        font.pixelSize: 12
-                    }
-                    ElaTextField {
-                        Layout.fillWidth: true
-                        theme: page.theme
-                        text: editOverlay.editIntervalMs
-                        horizontalAlignment: TextInput.AlignHCenter
-                        inputMethodHints: Qt.ImhDigitsOnly
-                        validator: IntValidator { bottom: 10; top: 10000 }
-                        onEditingFinished: editOverlay.editIntervalMs = parseInt(text) || 100
-                    }
-                    Text {
-                        text: "ms"
-                        color: page.theme.textSecondary
-                        font.pixelSize: 12
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "发送时追加换行"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 13
-                    }
-                    ElaSwitch {
-                        theme: page.theme
-                        checked: editOverlay.editAppendNewLine
-                        onToggled: function(value) { editOverlay.editAppendNewLine = value }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "本地回显（作为波形通道）"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 13
-                    }
-                    ElaSwitch {
-                        theme: page.theme
-                        checked: editOverlay.editEchoEnabled
-                        onToggled: function(value) { editOverlay.editEchoEnabled = value }
-                    }
-                }
-
-                ElaTextField {
-                    visible: editOverlay.editEchoEnabled
-                    Layout.fillWidth: true
-                    theme: page.theme
-                    text: editOverlay.editEchoChannel
-                    placeholderText: "回显通道名（留空自动命名）"
-                    onTextEdited: editOverlay.editEchoChannel = text
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: editOverlay.controlType === "slider"
-                    spacing: 8
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Text {
-                            text: "最小值"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
-                        }
-                        ElaTextField {
-                            Layout.fillWidth: true
-                            theme: page.theme
-                            text: editOverlay.editMin
-                            inputMethodHints: Qt.ImhDigitsOnly
-                            onEditingFinished: editOverlay.editMin = parseInt(text) || 0
-                        }
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Text {
-                            text: "最大值"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
-                        }
-                        ElaTextField {
-                            Layout.fillWidth: true
-                            theme: page.theme
-                            text: editOverlay.editMax
-                            inputMethodHints: Qt.ImhDigitsOnly
-                            onEditingFinished: editOverlay.editMax = parseInt(text) || 100
-                        }
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        Text {
-                            text: "步长"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
-                        }
-                        ElaTextField {
-                            Layout.fillWidth: true
-                            theme: page.theme
-                            text: editOverlay.editStep
-                            inputMethodHints: Qt.ImhFormattedNumbersOnly
-                            onEditingFinished: {
-                                var value = parseFloat(text)
-                                editOverlay.editStep = value > 0 ? value : 1
-                            }
-                        }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: editOverlay.controlType === "slider"
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "浮点发送（保留两位小数）"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 13
-                    }
-                    ElaSwitch {
-                        theme: page.theme
-                        checked: editOverlay.editDecimal
-                        onToggled: function(value) { editOverlay.editDecimal = value }
-                    }
-                }
-
-                Text {
-                    visible: editOverlay.errorText.length > 0
-                    Layout.fillWidth: true
-                    text: editOverlay.errorText
-                    color: page.theme.danger
-                    font.pixelSize: 12
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Item { Layout.fillWidth: true }
-                    ElaButton {
-                        theme: page.theme
-                        primary: false
-                        text: "取消"
-                        onClicked: editOverlay.visible = false
-                    }
-                    ElaButton {
-                        theme: page.theme
-                        primary: true
-                        text: "确定"
-                        onClicked: page.applyEdit()
-                    }
+                    text: editSheet.editMin
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    onEditingFinished: editSheet.editMin = parseInt(text) || 0
                 }
             }
-        }
-    }
-
-    // ---------------- 波形通道绑定浮层 ----------------
-    Item {
-        id: bindOverlay
-        anchors.fill: parent
-        visible: false
-        z: 21
-
-        Rectangle {
-            anchors.fill: parent
-            color: "#000000"
-            opacity: 0.45
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: bindOverlay.visible = false
-            }
-        }
-
-        Rectangle {
-            width: Math.min(page.width - 40, 420)
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            radius: 14
-            color: page.theme.cardBase
-            border.width: 1
-            border.color: page.theme.cardBorder
-            implicitHeight: bindColumn.implicitHeight + 32
-            clip: true
-
             ColumnLayout {
-                id: bindColumn
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 16
-                spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "选择波形通道"
-                        color: page.theme.textPrimary
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
-                    }
-                    ElaButton {
-                        theme: page.theme
-                        primary: false
-                        small: true
-                        text: "全部取消"
-                        enabled: debugBridge.boundChannels.length > 0
-                        onClicked: debugBridge.clearBoundChannels()
-                    }
-                }
+                Layout.fillWidth: true
+                spacing: 4
 
                 Text {
-                    Layout.fillWidth: true
-                    text: "勾选要显示的通道（支持多选）；TCP / UDP / 蓝牙收到的数据通道会出现在这里，默认不绑定任何通道"
+                    text: "最大值"
                     color: page.theme.textSecondary
                     font.pixelSize: 12
-                    wrapMode: Text.Wrap
                 }
-
-                // 通道列表（接收数据通道 + 本地回显通道）
-                ScrollView {
-                    id: channelScroll
+                ElaTextField {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(channelColumn.implicitHeight, 260)
-                    visible: debugBridge.channelNames.length > 0
-                    clip: true
-                    contentWidth: availableWidth
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-
-                    ColumnLayout {
-                        id: channelColumn
-                        width: channelScroll.availableWidth
-                        spacing: 8
-
-                        Repeater {
-                            model: debugBridge.channelNames
-
-                            delegate: RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.preferredWidth: 8
-                                    Layout.preferredHeight: 8
-                                    radius: 4
-                                    color: page.theme.primary
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData
-                                    color: page.theme.textPrimary
-                                    font.pixelSize: 14
-                                    elide: Text.ElideRight
-                                }
-                                ElaSwitch {
-                                    theme: page.theme
-                                    checked: debugBridge.boundChannels.indexOf(modelData) >= 0
-                                    onToggled: function(value) { debugBridge.toggleBoundChannel(modelData) }
-                                }
-                            }
-                        }
-                    }
+                    theme: page.theme
+                    text: editSheet.editMax
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    onEditingFinished: editSheet.editMax = parseInt(text) || 100
                 }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
 
                 Text {
-                    Layout.fillWidth: true
-                    visible: debugBridge.channelNames.length === 0
-                    text: "暂无可用通道：连接 TCP / UDP / 蓝牙并接收数据后会出现数据通道；调试控件开启本地回显后也会出现在这里"
+                    text: "步长"
                     color: page.theme.textSecondary
                     font.pixelSize: 12
-                    wrapMode: Text.Wrap
                 }
-
-                RowLayout {
+                ElaTextField {
                     Layout.fillWidth: true
-
-                    Item { Layout.fillWidth: true }
-                    ElaButton {
-                        theme: page.theme
-                        primary: true
-                        text: "完成"
-                        onClicked: bindOverlay.visible = false
+                    theme: page.theme
+                    text: editSheet.editStep
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    onEditingFinished: {
+                        var value = parseFloat(text)
+                        editSheet.editStep = value > 0 ? value : 1
                     }
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: editSheet.controlType === "slider"
+
+            Text {
+                Layout.fillWidth: true
+                text: "浮点发送（保留两位小数）"
+                color: page.theme.textPrimary
+                font.pixelSize: 13
+            }
+            ElaSwitch {
+                theme: page.theme
+                checked: editSheet.editDecimal
+                onToggled: function(value) { editSheet.editDecimal = value }
+            }
+        }
+
+        Text {
+            visible: editSheet.errorText.length > 0
+            Layout.fillWidth: true
+            text: editSheet.errorText
+            color: page.theme.danger
+            font.pixelSize: 12
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Layout.topMargin: 2
+            Layout.bottomMargin: 6
+
+            Item { Layout.fillWidth: true }
+            ElaButton {
+                theme: page.theme
+                primary: false
+                text: "取消"
+                onClicked: editSheet.close()
+            }
+            ElaButton {
+                theme: page.theme
+                primary: true
+                text: "保存"
+                onClicked: page.applyEdit()
             }
         }
     }

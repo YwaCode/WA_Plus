@@ -1,8 +1,7 @@
 import QtQuick
 
 /**
- * ElaToggleButton / ElaSwitch 风格开关：自身不改写 checked，只发出 toggled 请求，
- * 由外部（桥接属性或页面状态）决定并回绑，保证与业务状态始终一致。
+ * 开关：自身不改写 checked，只发出 toggled 请求，由外部状态决定并回绑。
  */
 Item {
     id: root
@@ -12,27 +11,25 @@ Item {
 
     signal toggled(bool checked)
 
-    implicitWidth: 50
-    implicitHeight: 28
-    opacity: enabled ? 1.0 : 0.5
+    implicitWidth: 46
+    implicitHeight: 26
+    opacity: enabled ? 1.0 : 0.45
 
     Rectangle {
         anchors.fill: parent
-        anchors.topMargin: 2
-        anchors.bottomMargin: 2
         radius: height / 2
-        color: root.checked ? root.theme.primary : (root.theme.dark ? "#4B4B4B" : "#B8B8B8")
+        color: root.checked ? root.theme.primary : (root.theme.dark ? "#394150" : "#CBD5E1")
         Behavior on color { ColorAnimation { duration: 120 } }
     }
 
     Rectangle {
-        width: 22
-        height: 22
-        radius: 11
+        width: 20
+        height: 20
+        radius: 10
         y: 3
         x: root.checked ? root.width - width - 3 : 3
         color: "#FFFFFF"
-        Behavior on x { NumberAnimation { duration: 120 } }
+        Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
     }
 
     MouseArea {

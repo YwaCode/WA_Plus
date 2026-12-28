@@ -761,7 +761,6 @@ void Ywa_MobileComm::setBluetoothScanning(bool scanning)
  */
 void Ywa_MobileComm::runWithBluetoothPermission(const std::function<void()>& action)
 {
-#if QT_CONFIG(permission)
     QBluetoothPermission permission;
     permission.setCommunicationModes(QBluetoothPermission::Access);
     if (qApp->checkPermission(permission) == Qt::PermissionStatus::Granted)
@@ -779,9 +778,6 @@ void Ywa_MobileComm::runWithBluetoothPermission(const std::function<void()>& act
             setStateText(QStringLiteral("未授予蓝牙权限，请在系统设置中允许“附近设备”权限"));
         }
     });
-#else
-    action();
-#endif
 }
 
 /**

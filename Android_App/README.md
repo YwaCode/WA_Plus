@@ -37,12 +37,16 @@ Android_App/
       ├─ Theme.qml             Ela 浅色 / 深色配色令牌
       ├─ ElaButton.qml         按 ElaPushButton 风格自绘的按钮
       ├─ ElaTextField.qml      按 ElaLineEdit 风格自绘的输入框
-      ├─ ElaSwitch.qml         按 ElaToggleButton 风格自绘的开关
-      ├─ CommConfigPanel.qml   通信配置面板（协议选择 / 网络参数 / 蓝牙设备列表，通信页与调试页共用）
-      ├─ Main.qml              主窗口：无顶栏，SwipeView 左右滑动 + 底部悬浮胶囊导航
-      ├─ CommPage.qml          通信页（连接配置 + 收发面板）
-      ├─ DebugPage.qml         调试页（通信协议 / 数据解析 / 通道绑定波形 / 控件与编辑浮层）
-      └─ SettingsPage.qml      设置页（账号与相册头像 / 外观 / 关于 / 清空数据）
+      ├─ ElaSwitch.qml         开关组件
+      ├─ AppIcon.qml           自绘矢量图标（QtQuick.Shapes + PathSvg，跟随主题色）
+      ├─ PillChip.qml          胶囊标签 / 筛选芯片
+      ├─ IconButton.qml        圆形图标按钮
+      ├─ BottomSheet.qml       底部抽屉（编辑 / 登录 / 确认弹层）
+      ├─ CommConfigPanel.qml   可折叠连接卡片（协议胶囊 / 状态 / 参数 / 蓝牙设备列表，通信页与调试页共用）
+      ├─ Main.qml              主窗口：无顶栏，SwipeView 左右滑动 + 底部悬浮胶囊导航（图标 + 文字）
+      ├─ CommPage.qml          通信页（顶部连接卡 + 聊天式接收区 + 底部输入栏）
+      ├─ DebugPage.qml         调试页（子页签：波形 / 控件 / 解析；通道胶囊绑定；FAB + 底部抽屉）
+      └─ SettingsPage.qml      设置页（账号资料卡 + 列表式设置 + 底部抽屉登录 / 资料 / 清空确认）
 ```
 
 ## 数据流与复用边界

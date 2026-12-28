@@ -90,9 +90,13 @@ target_link_libraries(WA_Mobile PRIVATE
 # - 图标资源仍由 resources.qrc 提供（qrc:/icons/...）。
 set(YWA_QML_FILES
     Theme.qml
+    AppIcon.qml
     ElaButton.qml
     ElaTextField.qml
     ElaSwitch.qml
+    IconButton.qml
+    PillChip.qml
+    BottomSheet.qml
     CommConfigPanel.qml
     Main.qml
     CommPage.qml
