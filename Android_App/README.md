@@ -2,15 +2,16 @@
 
 WA+ 的安卓端主程序，基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML）** 开发。与 Windows 端的 `Windows_App/` 共用同一仓库，业务数据层通过显式引用 `Windows_App/Function/` 中的跨平台子集实现复用；UI 按 ElaWidgetTools 的配色、圆角与控件风格在手机上重新实现（Ela 为 Qt Widgets 桌面组件库，不直接用于安卓 QML）。
 
-## 当前进度（首期 MVP）
+## 当前进度
 
-代码已完成，**待本地编译与真机验证**（CMake / 编译 / 安装由用户执行）。
+代码开发中，**待本地编译与真机验证**（CMake / 编译 / 安装由用户执行）。
 
-- ✅ 通信助手：TCP 客户端、TCP 服务端、UDP 的连接配置与收发面板；文本 / HEX 显示、累计接收字节、发送、循环发送（间隔可调）、清空。
-- ✅ 调试移动版：FireWater / KeyValue 数据解析、多通道实时波形（自绘 `WaveformItem`）、按键 / 滑动条控件卡片（按住持续发送、命令格式与转义、本地回显通道、数值范围 / 步长 / 浮点发送、控件配置本地 JSON 持久化）。
-- ✅ 设置：深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据。
-- ✅ 图标与个性化资源：仅由 `Windows_App/Resource/MyLogo/WA.ico`、`WAjpg.jpg` 派生（启动图标 5 种密度 PNG + 自适应图标前景，应用内 Logo）。
-- ⏳ 后续计划：实时视频流（摄像头接收 / 发送画面）、实时视觉识别（端侧推理替换桌面 Python）、蓝牙 BLE / USB-OTG 串口等；串口、经典蓝牙 SPP、WebEngine 3D、YOLO 训练 / 数据集制作等桌面专属功能暂不做。
+- ✅ 通信助手：TCP 客户端、TCP 服务端、UDP、**蓝牙（经典 SPP / RFCOMM，复用 `Ywa_BluetoothManager`，支持搜索设备与点击连接）**；通信页与调试页共用同一连接（`CommConfigPanel`）；文本 / HEX 显示、累计接收字节、发送、循环发送（间隔可调）、清空；TCP/UDP 默认本机 IP + 8080 端口并支持刷新 IP。
+- ✅ 调试页：顶部直接选择通信协议并连接；FireWater / KeyValue 数据解析；多通道实时波形（`WaveformItem` 自绘，**默认不绑定通道**，点击“选择通道”多选绑定接收数据通道 / 回显通道）；按键控件支持自定义按下指令、松开指令、按住持续发送开关与间隔；滑动条支持范围 / 步长 / 浮点 / 占位符；本地回显通道；控件配置本地 JSON 持久化。
+- ✅ 账号：本地多账号注册 / 登录 / 记住登录状态 / 编辑昵称与签名 / 退出登录 / **从系统相册选择头像（读取 Android content:// 与本地文件，居中裁剪 256×256）**；数据保存在应用私有目录（accounts.json + avatars/）。
+- ✅ 设置：账号卡片、深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据（同时清理账号头像、调试控件、波形通道绑定、接收缓存）。
+- ✅ 图标与个性化资源：仅由 `Windows_App/Resource/MyLogo/WA.ico`、`WAjpg.jpg` 派生（启动图标 5 种密度 PNG + 自适应图标前景，应用内 Logo / 默认头像）。
+- ⏳ 后续计划：实时视频流（摄像头收发画面 / 语音）、实时视觉识别（端侧推理替换桌面 Python）、YOLO 训练 / 数据集制作、3D 视图、USB-OTG 串口等继续按阶段迁移。
 
 ## 目录结构
 
@@ -20,15 +21,16 @@ Android_App/
 ├─ README.md                   安卓端说明与进度
 ├─ resources.qrc               QML 与图标资源清单
 ├─ android/
-│  ├─ AndroidManifest.xml      包名 com.ywacode.waplus，网络权限
+│  ├─ AndroidManifest.xml      包名 com.ywacode.waplus，网络与蓝牙（Android 12+ 附近设备）权限
 │  └─ res/                     自适应图标 / 各密度 mipmap / 颜色 / FileProvider 配置
 ├─ resources/icons/            WAjpg.jpg、WA.ico（拷贝自 Windows_App/Resource/MyLogo）
 └─ src/
-   ├─ main.cpp                 入口：创建三个桥接对象并注入 QML 上下文
+   ├─ main.cpp                 入口：创建通信 / 调试 / 设置 / 账号四个桥接对象并注入 QML 上下文
    ├─ bridge/
-   │  ├─ Ywa_MobileComm.*      通信桥接（封装 TCP 客户端 / TCP 服务端 / UDP 共享类）
-   │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 回显 / JSON 持久化）
-   │  └─ Ywa_MobileSettings.*  设置桥接（深浅模式 / 版本 / 清空本地数据）
+   │  ├─ Ywa_MobileComm.*      通信桥接（封装 TCP 客户端 / TCP 服务端 / UDP / 蓝牙共享类）
+   │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 松开指令 / 回显 / 波形绑定 / JSON 持久化）
+   │  ├─ Ywa_MobileSettings.*  设置桥接（深浅模式 / 版本 / 清空本地数据）
+   │  └─ Ywa_MobileAccount.*   账号桥接（本地注册登录 / 资料 / 相册头像读取与裁剪）
    ├─ items/
    │  └─ Ywa_MobileWaveformItem.*  QQuickPaintedItem 波形绘制控件
    └─ qml/
@@ -36,10 +38,11 @@ Android_App/
       ├─ ElaButton.qml         按 ElaPushButton 风格自绘的按钮
       ├─ ElaTextField.qml      按 ElaLineEdit 风格自绘的输入框
       ├─ ElaSwitch.qml         按 ElaToggleButton 风格自绘的开关
-      ├─ Main.qml              主窗口：顶栏 + 底部 Tab（通信 / 调试 / 设置）
-      ├─ CommPage.qml          通信页
-      ├─ DebugPage.qml         调试页（含控件编辑浮层）
-      └─ SettingsPage.qml      设置页
+      ├─ CommConfigPanel.qml   通信配置面板（协议选择 / 网络参数 / 蓝牙设备列表，通信页与调试页共用）
+      ├─ Main.qml              主窗口：无顶栏，SwipeView 左右滑动 + 底部悬浮胶囊导航
+      ├─ CommPage.qml          通信页（连接配置 + 收发面板）
+      ├─ DebugPage.qml         调试页（通信协议 / 数据解析 / 通道绑定波形 / 控件与编辑浮层）
+      └─ SettingsPage.qml      设置页（账号与相册头像 / 外观 / 关于 / 清空数据）
 ```
 
 ## 数据流与复用边界

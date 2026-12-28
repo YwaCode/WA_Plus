@@ -75,14 +75,15 @@ ApplicationWindow {
                         : (tabComm.down ? theme.press : "transparent")
                     Behavior on color { ColorAnimation { duration: 140 } }
                 }
-                contentItem: Text {
-                    text: tabComm.text
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: 14
-                    font.weight: tabComm.checked ? Font.Medium : Font.Normal
-                    color: tabComm.checked ? theme.primary : theme.textSecondary
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                contentItem: Item {
+                    Text {
+                        anchors.centerIn: parent
+                        text: tabComm.text
+                        font.pixelSize: 14
+                        font.weight: tabComm.checked ? Font.Medium : Font.Normal
+                        color: tabComm.checked ? theme.primary : theme.textSecondary
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
                 }
             }
 
@@ -98,14 +99,15 @@ ApplicationWindow {
                         : (tabDebug.down ? theme.press : "transparent")
                     Behavior on color { ColorAnimation { duration: 140 } }
                 }
-                contentItem: Text {
-                    text: tabDebug.text
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: 14
-                    font.weight: tabDebug.checked ? Font.Medium : Font.Normal
-                    color: tabDebug.checked ? theme.primary : theme.textSecondary
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                contentItem: Item {
+                    Text {
+                        anchors.centerIn: parent
+                        text: tabDebug.text
+                        font.pixelSize: 14
+                        font.weight: tabDebug.checked ? Font.Medium : Font.Normal
+                        color: tabDebug.checked ? theme.primary : theme.textSecondary
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
                 }
             }
 
@@ -121,14 +123,15 @@ ApplicationWindow {
                         : (tabSettings.down ? theme.press : "transparent")
                     Behavior on color { ColorAnimation { duration: 140 } }
                 }
-                contentItem: Text {
-                    text: tabSettings.text
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: 14
-                    font.weight: tabSettings.checked ? Font.Medium : Font.Normal
-                    color: tabSettings.checked ? theme.primary : theme.textSecondary
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                contentItem: Item {
+                    Text {
+                        anchors.centerIn: parent
+                        text: tabSettings.text
+                        font.pixelSize: 14
+                        font.weight: tabSettings.checked ? Font.Medium : Font.Normal
+                        color: tabSettings.checked ? theme.primary : theme.textSecondary
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
                 }
             }
         }

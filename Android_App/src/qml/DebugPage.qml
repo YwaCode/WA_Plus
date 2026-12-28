@@ -3,9 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
- * 调试页（移动版）：数据解析（FireWater / KeyValue）+ 实时多通道波形 + 按键 / 滑动条控件。
- * 解析引擎与命令格式复用共享业务层（Ywa_DebugDataEngine / 与桌面调试控件一致的命令展开规则）；
- * 桌面端的自由拖拽画布改为手机端卡片式列表，保留命令、回显、范围、步长、间隔等全部功能语义。
+ * 调试页：通信协议（TCP 客户端 / TCP 服务端 / UDP / 蓝牙，与通信页共享同一连接）
+ * + 数据解析（FireWater / KeyValue）+ 多通道波形（默认不绑定通道，可多选绑定接收数据通道）
+ * + 按键 / 滑动条控件（按下指令、松开指令、按住持续发送间隔、本地回显均可自定义）。
  */
 Item {
     id: page
@@ -21,12 +21,29 @@ Item {
         return parts.join(" · ")
     }
 
+    function boundChannelText() {
+        if (debugBridge.boundChannels.length === 0)
+            return "未绑定通道：波形图默认不显示曲线，点击“选择通道”绑定接收到的数据通道"
+        var parts = []
+        for (var i = 0; i < debugBridge.boundChannels.length; ++i)
+            parts.push(debugBridge.boundChannels[i])
+        return "已绑定通道：" + parts.join(" · ")
+    }
+
     function controlHint(data) {
-        var text = "命令：" + data.command
+        var text = ""
+        if (data.type === "button")
+        {
+            text = "按下：" + (data.command.length > 0 ? data.command : "（空）")
+                + "  ·  松开：" + (data.releaseCommand.length > 0 ? data.releaseCommand : "不发送")
+            text += data.holdRepeat ? "  ·  按住持续 " + data.intervalMs + "ms" : "  ·  单次发送"
+        }
+        else
+        {
+            text = "命令：" + data.command
+        }
         if (data.echoEnabled)
             text += "  ·  回显：" + data.echoChannel
-        if (data.type === "button")
-            text += "  ·  按住持续 " + data.intervalMs + "ms"
         return text
     }
 
@@ -35,6 +52,8 @@ Item {
         editOverlay.controlType = data.type
         editOverlay.editTitle = data.title
         editOverlay.editCommand = data.command
+        editOverlay.editReleaseCommand = data.releaseCommand ? data.releaseCommand : ""
+        editOverlay.editHoldRepeat = data.holdRepeat !== undefined ? data.holdRepeat : true
         editOverlay.editAppendNewLine = data.appendNewLine
         editOverlay.editEchoEnabled = data.echoEnabled
         editOverlay.editEchoChannel = data.echoChannel
@@ -61,7 +80,12 @@ Item {
             echoChannel: editOverlay.editEchoChannel.trim(),
             intervalMs: editOverlay.editIntervalMs
         }
-        if (editOverlay.controlType === "slider")
+        if (editOverlay.controlType === "button")
+        {
+            fields.releaseCommand = editOverlay.editReleaseCommand
+            fields.holdRepeat = editOverlay.editHoldRepeat
+        }
+        else
         {
             fields.min = editOverlay.editMin
             fields.max = editOverlay.editMax
@@ -72,6 +96,15 @@ Item {
         editOverlay.visible = false
     }
 
+    function openBindOverlay() {
+        bindOverlay.visible = true
+    }
+
+    Component.onCompleted: {
+        waveform.setChannelNames(debugBridge.channelNames)
+        waveform.setBoundChannels(debugBridge.boundChannels)
+    }
+
     Connections {
         target: debugBridge
         function onFrameValues(values) {
@@ -79,6 +112,9 @@ Item {
         }
         function onChannelNamesChanged() {
             waveform.setChannelNames(debugBridge.channelNames)
+        }
+        function onBoundChannelsChanged() {
+            waveform.setBoundChannels(debugBridge.boundChannels)
         }
     }
 
@@ -102,26 +138,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 14
 
-            // 页面标题
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 18
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                spacing: 4
-
-                Text {
-                    text: "调试"
-                    color: page.theme.textPrimary
-                    font.pixelSize: 22
-                    font.weight: Font.Bold
-                }
-                Text {
-                    text: "数据解析 · 实时波形 · 按键 / 滑动条"
-                    color: page.theme.textSecondary
-                    font.pixelSize: 13
-                }
-            }
+            // 通信协议（与通信页共享同一条连接，支持 TCP / UDP / 蓝牙）
+            CommConfigPanel { theme: page.theme }
 
             // ---------------- 数据解析卡片 ----------------
             Rectangle {
@@ -223,16 +241,6 @@ Item {
                             font.pixelSize: 12
                             elide: Text.ElideRight
                         }
-                        ElaButton {
-                            theme: page.theme
-                            primary: false
-                            small: true
-                            text: "清空波形"
-                            onClicked: {
-                                debugBridge.resetEngine()
-                                waveform.clear()
-                            }
-                        }
                     }
                 }
             }
@@ -258,6 +266,7 @@ Item {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
 
                         Text {
                             text: "实时波形"
@@ -266,10 +275,22 @@ Item {
                             font.weight: Font.Medium
                         }
                         Item { Layout.fillWidth: true }
-                        Text {
-                            text: "保留最近 2000 个采样点"
-                            color: page.theme.textSecondary
-                            font.pixelSize: 12
+                        ElaButton {
+                            theme: page.theme
+                            primary: false
+                            small: true
+                            text: "选择通道"
+                            onClicked: page.openBindOverlay()
+                        }
+                        ElaButton {
+                            theme: page.theme
+                            primary: false
+                            small: true
+                            text: "清空波形"
+                            onClicked: {
+                                debugBridge.resetEngine()
+                                waveform.clear()
+                            }
                         }
                     }
 
@@ -293,7 +314,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "收到通信连接的数据后自动解析并绘制；示例格式：1,2,3 或 ch0=1.1,ch1=3.2"
+                        text: page.boundChannelText()
                         color: page.theme.textSecondary
                         font.pixelSize: 12
                         wrapMode: Text.Wrap
@@ -400,7 +421,7 @@ Item {
                                     }
                                 }
 
-                                // 按键：按住持续发送，松开停止并回显 0
+                                // 按键：按下发送按下指令（可按住持续发送），松开停止并发送松开指令
                                 ElaButton {
                                     visible: modelData.type === "button"
                                     Layout.fillWidth: true
@@ -468,6 +489,8 @@ Item {
         property string controlType: "button"
         property string editTitle: ""
         property string editCommand: ""
+        property string editReleaseCommand: ""
+        property bool editHoldRepeat: true
         property bool editAppendNewLine: true
         property bool editEchoEnabled: false
         property string editEchoChannel: ""
@@ -528,7 +551,7 @@ Item {
                 }
 
                 Text {
-                    text: "名称"
+                    text: "控件名称"
                     color: page.theme.textSecondary
                     font.pixelSize: 12
                 }
@@ -536,15 +559,15 @@ Item {
                     Layout.fillWidth: true
                     theme: page.theme
                     text: editOverlay.editTitle
-                    placeholderText: "控件显示名称"
+                    placeholderText: "控件上显示的名称"
                     onTextEdited: editOverlay.editTitle = text
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: editOverlay.controlType === "slider"
-                        ? "命令格式（%1 或 % 代表实时数值，支持 \\n \\r \\t 转义）"
-                        : "命令格式（支持 \\n \\r \\t 转义）"
+                        ? "取值命令（%1 或 % 代表实时数值，支持 \\n \\r \\t 转义）"
+                        : "按下指令（支持 \\n \\r \\t 转义）"
                     color: page.theme.textSecondary
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
@@ -555,6 +578,67 @@ Item {
                     text: editOverlay.editCommand
                     placeholderText: editOverlay.controlType === "slider" ? "例如 S:%1" : "例如 1"
                     onTextEdited: editOverlay.editCommand = text
+                }
+
+                // 按键专属：松开指令 / 按住持续发送
+                Text {
+                    visible: editOverlay.controlType === "button"
+                    Layout.fillWidth: true
+                    text: "松开指令（松开按键时发送，留空则不发送）"
+                    color: page.theme.textSecondary
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+                ElaTextField {
+                    visible: editOverlay.controlType === "button"
+                    Layout.fillWidth: true
+                    theme: page.theme
+                    text: editOverlay.editReleaseCommand
+                    placeholderText: "例如 0（留空则不发送）"
+                    onTextEdited: editOverlay.editReleaseCommand = text
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: editOverlay.controlType === "button"
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "按住时持续发送按下指令"
+                        color: page.theme.textPrimary
+                        font.pixelSize: 13
+                    }
+                    ElaSwitch {
+                        theme: page.theme
+                        checked: editOverlay.editHoldRepeat
+                        onToggled: function(value) { editOverlay.editHoldRepeat = value }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: editOverlay.controlType === "button" && editOverlay.editHoldRepeat
+                    spacing: 8
+
+                    Text {
+                        text: "持续发送间隔"
+                        color: page.theme.textSecondary
+                        font.pixelSize: 12
+                    }
+                    ElaTextField {
+                        Layout.fillWidth: true
+                        theme: page.theme
+                        text: editOverlay.editIntervalMs
+                        horizontalAlignment: TextInput.AlignHCenter
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator { bottom: 10; top: 10000 }
+                        onEditingFinished: editOverlay.editIntervalMs = parseInt(text) || 100
+                    }
+                    Text {
+                        text: "ms"
+                        color: page.theme.textSecondary
+                        font.pixelSize: 12
+                    }
                 }
 
                 RowLayout {
@@ -596,32 +680,6 @@ Item {
                     text: editOverlay.editEchoChannel
                     placeholderText: "回显通道名（留空自动命名）"
                     onTextEdited: editOverlay.editEchoChannel = text
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: editOverlay.controlType === "button"
-                    spacing: 8
-
-                    Text {
-                        text: "持续发送间隔"
-                        color: page.theme.textSecondary
-                        font.pixelSize: 12
-                    }
-                    ElaTextField {
-                        Layout.fillWidth: true
-                        theme: page.theme
-                        text: editOverlay.editIntervalMs
-                        horizontalAlignment: TextInput.AlignHCenter
-                        inputMethodHints: Qt.ImhDigitsOnly
-                        validator: IntValidator { bottom: 10; top: 10000 }
-                        onEditingFinished: editOverlay.editIntervalMs = parseInt(text) || 100
-                    }
-                    Text {
-                        text: "ms"
-                        color: page.theme.textSecondary
-                        font.pixelSize: 12
-                    }
                 }
 
                 RowLayout {
@@ -726,6 +784,140 @@ Item {
                         primary: true
                         text: "确定"
                         onClicked: page.applyEdit()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- 波形通道绑定浮层 ----------------
+    Item {
+        id: bindOverlay
+        anchors.fill: parent
+        visible: false
+        z: 21
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: 0.45
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: bindOverlay.visible = false
+            }
+        }
+
+        Rectangle {
+            width: Math.min(page.width - 40, 420)
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            radius: 14
+            color: page.theme.cardBase
+            border.width: 1
+            border.color: page.theme.cardBorder
+            implicitHeight: bindColumn.implicitHeight + 32
+            clip: true
+
+            ColumnLayout {
+                id: bindColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 16
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "选择波形通道"
+                        color: page.theme.textPrimary
+                        font.pixelSize: 16
+                        font.weight: Font.Bold
+                    }
+                    ElaButton {
+                        theme: page.theme
+                        primary: false
+                        small: true
+                        text: "全部取消"
+                        enabled: debugBridge.boundChannels.length > 0
+                        onClicked: debugBridge.clearBoundChannels()
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "勾选要显示的通道（支持多选）；TCP / UDP / 蓝牙收到的数据通道会出现在这里，默认不绑定任何通道"
+                    color: page.theme.textSecondary
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                // 通道列表（接收数据通道 + 本地回显通道）
+                ScrollView {
+                    id: channelScroll
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(channelColumn.implicitHeight, 260)
+                    visible: debugBridge.channelNames.length > 0
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                    ColumnLayout {
+                        id: channelColumn
+                        width: channelScroll.availableWidth
+                        spacing: 8
+
+                        Repeater {
+                            model: debugBridge.channelNames
+
+                            delegate: RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 8
+                                    Layout.preferredHeight: 8
+                                    radius: 4
+                                    color: page.theme.primary
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 14
+                                    elide: Text.ElideRight
+                                }
+                                ElaSwitch {
+                                    theme: page.theme
+                                    checked: debugBridge.boundChannels.indexOf(modelData) >= 0
+                                    onToggled: function(value) { debugBridge.toggleBoundChannel(modelData) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: debugBridge.channelNames.length === 0
+                    text: "暂无可用通道：连接 TCP / UDP / 蓝牙并接收数据后会出现数据通道；调试控件开启本地回显后也会出现在这里"
+                    color: page.theme.textSecondary
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Item { Layout.fillWidth: true }
+                    ElaButton {
+                        theme: page.theme
+                        primary: true
+                        text: "完成"
+                        onClicked: bindOverlay.visible = false
                     }
                 }
             }

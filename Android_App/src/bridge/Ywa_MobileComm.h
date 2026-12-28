@@ -7,7 +7,11 @@
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 
+#include <functional>
+
+class Ywa_BluetoothManager;
 class Ywa_TcpClientManager;
 class Ywa_TcpServerManager;
 class Ywa_UdpManager;
@@ -34,6 +38,8 @@ class Ywa_MobileComm : public QObject
     Q_PROPERTY(bool loopSending READ loopSending NOTIFY loopSendingChanged)
     Q_PROPERTY(int loopIntervalMs READ loopIntervalMs WRITE setLoopIntervalMs NOTIFY loopIntervalMsChanged)
     Q_PROPERTY(QString deviceIp READ deviceIp NOTIFY deviceIpChanged)
+    Q_PROPERTY(QVariantList bluetoothDevices READ bluetoothDevices NOTIFY bluetoothDevicesChanged)
+    Q_PROPERTY(bool bluetoothScanning READ bluetoothScanning NOTIFY bluetoothScanningChanged)
 
 public:
     explicit Ywa_MobileComm(QObject* parent = nullptr);
@@ -63,6 +69,14 @@ public:
     Q_INVOKABLE void refreshLocalIp();
     static QString localIpAddress();
 
+    // 蓝牙：设备列表 / 搜索状态
+    QVariantList bluetoothDevices() const { return _bluetoothDevices; }
+    bool bluetoothScanning() const { return _bluetoothScanning; }
+    // 搜索附近经典蓝牙设备（SPP / RFCOMM）
+    Q_INVOKABLE void scanBluetoothDevices();
+    // 选择并连接蓝牙设备：内部把 host 设为设备地址并切换到蓝牙协议后发起连接
+    Q_INVOKABLE void connectBluetoothDevice(const QString& address, const QString& name);
+
     // 按当前协议连接 / 监听 / 打开 UDP（连接参数来自 host / port / localPort）
     Q_INVOKABLE void connectDevice();
     Q_INVOKABLE void disconnectDevice();
@@ -91,6 +105,8 @@ Q_SIGNALS:
     void loopSendingChanged();
     void loopIntervalMsChanged();
     void deviceIpChanged();
+    void bluetoothDevicesChanged();
+    void bluetoothScanningChanged();
 
 private:
     // 三种协议各自的连接参数（切换协议时保留，默认值与桌面端一致）
@@ -102,6 +118,10 @@ private:
     };
 
     void bindManagerSignals();
+    void bindBluetoothSignals();
+    // 蓝牙运行时权限（Android 12+ 附近设备权限）通过后执行动作
+    void runWithBluetoothPermission(const std::function<void()>& action);
+    void setBluetoothScanning(bool scanning);
     void setConnected(bool connected);
     void setStateText(const QString& text);
     void appendReceived(const QByteArray& data);
@@ -128,6 +148,9 @@ private:
 
     QHash<QString, Endpoint> _endpoints;
     QString _deviceIp;
+    QVariantList _bluetoothDevices;
+    bool _bluetoothScanning{false};
+    QString _bluetoothDeviceName;
 
     // 接收缓存：与桌面 PageCommBase 一致，切换 HEX / 字符显示时按原顺序重绘
     QList<QByteArray> _receiveEntries;
@@ -140,6 +163,7 @@ private:
     Ywa_TcpClientManager* _tcpClient{nullptr};
     Ywa_TcpServerManager* _tcpServer{nullptr};
     Ywa_UdpManager* _udp{nullptr};
+    Ywa_BluetoothManager* _bluetooth{nullptr};
 };
 
 #endif // YWA_MOBILECOMM_H

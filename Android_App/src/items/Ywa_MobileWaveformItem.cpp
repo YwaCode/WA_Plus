@@ -77,6 +77,19 @@ void Ywa_MobileWaveformItem::setChannelNames(const QStringList& names)
     update();
 }
 
+/**
+ * @brief 设置要显示的通道（不在列表中的通道只保留采样但不绘制）
+ */
+void Ywa_MobileWaveformItem::setBoundChannels(const QStringList& names)
+{
+    if (_boundChannels == names)
+    {
+        return;
+    }
+    _boundChannels = names;
+    update();
+}
+
 void Ywa_MobileWaveformItem::appendFrame(const QVariantList& values)
 {
     if (values.isEmpty())
@@ -118,10 +131,14 @@ void Ywa_MobileWaveformItem::paint(QPainter* painter)
         return;
     }
 
-    // 计算所有通道中最长的样本数（窗口宽度）
+    // 计算所有已绑定通道中最长的样本数（窗口宽度）；未绑定任何通道时提示用户去绑定
     int windowSize = 0;
     for (const Channel& channel : _channels)
     {
+        if (!isBound(channel.name))
+        {
+            continue;
+        }
         windowSize = qMax(windowSize, static_cast<int>(channel.samples.size()));
     }
 
@@ -131,7 +148,8 @@ void Ywa_MobileWaveformItem::paint(QPainter* painter)
         font.setPixelSize(13);
         painter->setFont(font);
         painter->setPen(_textColor);
-        painter->drawText(bounds, Qt::AlignCenter, QStringLiteral("等待数据…"));
+        painter->drawText(bounds, Qt::AlignCenter,
+                          _boundChannels.isEmpty() ? QStringLiteral("未绑定通道") : QStringLiteral("等待绑定通道的数据…"));
         return;
     }
 
@@ -148,6 +166,10 @@ void Ywa_MobileWaveformItem::paint(QPainter* painter)
     bool hasValue = false;
     for (const Channel& channel : _channels)
     {
+        if (!isBound(channel.name))
+        {
+            continue;
+        }
         for (const double sample : channel.samples)
         {
             if (!hasValue)
@@ -202,6 +224,10 @@ void Ywa_MobileWaveformItem::paint(QPainter* painter)
     const qreal legendTop = bounds.top() + 6.0;
     for (const Channel& channel : _channels)
     {
+        if (!isBound(channel.name))
+        {
+            continue;
+        }
         const QString label = channel.name;
         const qreal textWidth = painter->fontMetrics().horizontalAdvance(label);
         if (legendX + 10.0 + textWidth > bounds.right() - 6.0)
@@ -217,6 +243,10 @@ void Ywa_MobileWaveformItem::paint(QPainter* painter)
     // ---------------- 折线 ----------------
     for (const Channel& channel : _channels)
     {
+        if (!isBound(channel.name))
+        {
+            continue;
+        }
         const int count = static_cast<int>(channel.samples.size());
         if (count < 2)
         {

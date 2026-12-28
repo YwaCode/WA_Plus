@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
@@ -51,6 +52,10 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
         seedDefaultControls();
         saveControls();
     }
+
+    // 波形绑定通道：默认没有，持久化在 QSettings（首次启动为空列表）
+    QSettings settings;
+    _boundChannels = settings.value(QStringLiteral("debug/waveformChannels")).toStringList();
 }
 
 Ywa_MobileDebug::~Ywa_MobileDebug()
@@ -77,6 +82,8 @@ QVariantList Ywa_MobileDebug::controls() const
         item.insert(QStringLiteral("type"), control.type);
         item.insert(QStringLiteral("title"), control.title);
         item.insert(QStringLiteral("command"), control.command);
+        item.insert(QStringLiteral("releaseCommand"), control.releaseCommand);
+        item.insert(QStringLiteral("holdRepeat"), control.holdRepeat);
         item.insert(QStringLiteral("appendNewLine"), control.appendNewLine);
         item.insert(QStringLiteral("echoEnabled"), control.echoEnabled);
         item.insert(QStringLiteral("echoChannel"), control.echoChannel);
@@ -163,6 +170,8 @@ QString Ywa_MobileDebug::addControl(const QString& type)
     {
         control.title = QStringLiteral("按键%1").arg(countControlsByType(control.type) + 1);
         control.command = QStringLiteral("1");
+        control.releaseCommand = QStringLiteral("0");
+        control.holdRepeat = true;
         control.appendNewLine = true;
         control.intervalMs = 100;
     }
@@ -200,6 +209,14 @@ void Ywa_MobileDebug::updateControl(const QString& id, const QVariantMap& fields
     if (fields.contains(QStringLiteral("command")))
     {
         control.command = fields.value(QStringLiteral("command")).toString();
+    }
+    if (fields.contains(QStringLiteral("releaseCommand")))
+    {
+        control.releaseCommand = fields.value(QStringLiteral("releaseCommand")).toString();
+    }
+    if (fields.contains(QStringLiteral("holdRepeat")))
+    {
+        control.holdRepeat = fields.value(QStringLiteral("holdRepeat")).toBool();
     }
     if (fields.contains(QStringLiteral("appendNewLine")))
     {
@@ -307,8 +324,37 @@ void Ywa_MobileDebug::clearControls()
 }
 
 /**
- * @brief 按键按下 / 松开：与桌面按键控件一致
- * @details 按下：回显 1 -> 立即发送一次 -> 按 intervalMs 持续发送；松开 / 取消：停止发送并回显 0
+ * @brief 松开当前按住的按键：停止持续发送、发送松开指令（若配置）、回显归零
+ */
+void Ywa_MobileDebug::releaseActiveButton()
+{
+    _buttonTimer->stop();
+    if (_activeButtonId.isEmpty())
+    {
+        return;
+    }
+    const QString id = _activeButtonId;
+    _activeButtonId.clear();
+    const int index = indexOfControl(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control& control = _controls.at(index);
+    if (!control.releaseCommand.isEmpty())
+    {
+        Q_EMIT sendRequested(encodeFormatText(control.releaseCommand, control.appendNewLine));
+    }
+    if (control.echoEnabled && !control.echoChannel.isEmpty())
+    {
+        _engine->setEchoChannelValue(control.echoChannel, 0.0);
+    }
+}
+
+/**
+ * @brief 按键按下 / 松开
+ * @details 按下：回显 1 -> 立即发送按下指令 -> holdRepeat 为真时按间隔持续发送；
+ *          松开：停止持续发送 -> 发送松开指令（releaseCommand，可留空）-> 回显 0
  */
 void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
 {
@@ -325,18 +371,14 @@ void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
 
     if (pressed)
     {
-        // 切换按住的按键时，先把上一个按键的回显复位为 0
-        if (!_activeButtonId.isEmpty() && _activeButtonId != id)
+        // 同一时刻只保持一个按住的按键：先把上一个按键正常松开
+        if (!_activeButtonId.isEmpty())
         {
-            const int previousIndex = indexOfControl(_activeButtonId);
-            if (previousIndex >= 0)
+            if (_activeButtonId == id)
             {
-                const Control& previous = _controls.at(previousIndex);
-                if (previous.echoEnabled && !previous.echoChannel.isEmpty())
-                {
-                    _engine->setEchoChannelValue(previous.echoChannel, 0.0);
-                }
+                return;
             }
+            releaseActiveButton();
         }
         if (control.echoEnabled && !control.echoChannel.isEmpty())
         {
@@ -344,14 +386,23 @@ void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
         }
         Q_EMIT sendRequested(encodeFormatText(control.command, control.appendNewLine));
         _activeButtonId = id;
-        _buttonTimer->start(qBound(10, control.intervalMs, 10000));
+        if (control.holdRepeat)
+        {
+            _buttonTimer->start(qBound(10, control.intervalMs, 10000));
+        }
         return;
     }
 
     if (_activeButtonId == id)
     {
-        _buttonTimer->stop();
-        _activeButtonId.clear();
+        releaseActiveButton();
+        return;
+    }
+
+    // 容错：未记录为按住的按键收到松开事件时，仍补发松开指令并复位回显
+    if (!control.releaseCommand.isEmpty())
+    {
+        Q_EMIT sendRequested(encodeFormatText(control.releaseCommand, control.appendNewLine));
     }
     if (control.echoEnabled && !control.echoChannel.isEmpty())
     {
@@ -412,6 +463,45 @@ void Ywa_MobileDebug::sendText(const QString& text, bool appendNewLine)
 }
 
 /**
+ * @brief 勾选 / 取消勾选某个通道的波形显示
+ */
+void Ywa_MobileDebug::toggleBoundChannel(const QString& name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+    {
+        return;
+    }
+    if (_boundChannels.contains(trimmed))
+    {
+        _boundChannels.removeAll(trimmed);
+    }
+    else
+    {
+        _boundChannels.append(trimmed);
+    }
+    saveBoundChannels();
+    Q_EMIT boundChannelsChanged();
+}
+
+void Ywa_MobileDebug::clearBoundChannels()
+{
+    if (_boundChannels.isEmpty())
+    {
+        return;
+    }
+    _boundChannels.clear();
+    saveBoundChannels();
+    Q_EMIT boundChannelsChanged();
+}
+
+void Ywa_MobileDebug::saveBoundChannels() const
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("debug/waveformChannels"), _boundChannels);
+}
+
+/**
  * @brief 把配置文本里的 \n \r \t 转义还原，并按需追加换行后转为 UTF-8 字节
  * @details 与 Windows 端 Ywa_DebugWidget::encodeFormatText 逻辑保持一致
  */
@@ -462,6 +552,8 @@ void Ywa_MobileDebug::saveControls() const
         object.insert(QStringLiteral("type"), control.type);
         object.insert(QStringLiteral("title"), control.title);
         object.insert(QStringLiteral("command"), control.command);
+        object.insert(QStringLiteral("releaseCommand"), control.releaseCommand);
+        object.insert(QStringLiteral("holdRepeat"), control.holdRepeat);
         object.insert(QStringLiteral("appendNewLine"), control.appendNewLine);
         object.insert(QStringLiteral("echoEnabled"), control.echoEnabled);
         object.insert(QStringLiteral("echoChannel"), control.echoChannel);
@@ -522,6 +614,8 @@ bool Ywa_MobileDebug::loadControls()
             control.title = control.type == QLatin1String("slider") ? QStringLiteral("滑动条") : QStringLiteral("按键");
         }
         control.command = object.value(QStringLiteral("command")).toString();
+        control.releaseCommand = object.value(QStringLiteral("releaseCommand")).toString();
+        control.holdRepeat = object.value(QStringLiteral("holdRepeat")).toBool(true);
         control.appendNewLine = object.value(QStringLiteral("appendNewLine")).toBool(true);
         control.echoEnabled = object.value(QStringLiteral("echoEnabled")).toBool(false);
         control.echoChannel = object.value(QStringLiteral("echoChannel")).toString().trimmed();

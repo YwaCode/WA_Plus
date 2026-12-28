@@ -3,6 +3,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
+#include "Ywa_MobileAccount.h"
 #include "Ywa_MobileComm.h"
 #include "Ywa_MobileDebug.h"
 #include "Ywa_MobileSettings.h"
@@ -25,17 +26,20 @@ int main(int argc, char* argv[])
     Ywa_MobileComm comm;
     Ywa_MobileDebug debug;
     Ywa_MobileSettings settings;
+    Ywa_MobileAccount account;
 
     // 通信接收数据 -> 调试解析引擎；调试控件命令 -> 通信连接发送
     QObject::connect(&comm, &Ywa_MobileComm::dataReceivedRaw, &debug, &Ywa_MobileDebug::feedData);
     QObject::connect(&debug, &Ywa_MobileDebug::sendRequested, &comm, &Ywa_MobileComm::sendBytes);
 
-    // 设置页「清空本地数据」：清理接收缓存与调试控件配置
+    // 设置页「清空本地数据」：清理接收缓存、调试控件与波形绑定、本地账号与头像
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &comm, [&comm]() {
         comm.stopLoopSend();
         comm.clearReceive();
     });
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::clearControls);
+    QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::clearBoundChannels);
+    QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &account, &Ywa_MobileAccount::clearAllData);
 
     // 波形绘制控件通过 QML 模块 WaMobile（QML_NAMED_ELEMENT(WaveformItem)）注册，这里不再手动 qmlRegisterType
 
@@ -43,6 +47,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("commBridge"), &comm);
     engine.rootContext()->setContextProperty(QStringLiteral("debugBridge"), &debug);
     engine.rootContext()->setContextProperty(QStringLiteral("settingsBridge"), &settings);
+    engine.rootContext()->setContextProperty(QStringLiteral("accountBridge"), &account);
 
     QObject::connect(
         &engine,

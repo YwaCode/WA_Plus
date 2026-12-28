@@ -1,10 +1,14 @@
 #include "Ywa_MobileComm.h"
 
 #include <QAbstractSocket>
+#include <QCoreApplication>
 #include <QHostAddress>
 #include <QNetworkInterface>
+#include <QPermissions>
 #include <QStringDecoder>
+#include <QVariantMap>
 
+#include "Ywa_BluetoothManager.h"
 #include "Ywa_TcpClientManager.h"
 #include "Ywa_TcpServerManager.h"
 #include "Ywa_UdpManager.h"
@@ -15,12 +19,14 @@ Ywa_MobileComm::Ywa_MobileComm(QObject* parent)
     , _tcpClient(new Ywa_TcpClientManager(this))
     , _tcpServer(new Ywa_TcpServerManager(this))
     , _udp(new Ywa_UdpManager(this))
+    , _bluetooth(new Ywa_BluetoothManager(this))
 {
     // 默认连接参数：本机当前 IP + 8080 端口（与桌面端习惯一致，UDP 远程 / 本地端口也默认 8080）
     _deviceIp = localIpAddress();
     _endpoints.insert(QStringLiteral("tcpClient"), Endpoint{_deviceIp, 8080, 0});
     _endpoints.insert(QStringLiteral("tcpServer"), Endpoint{_deviceIp, 8080, 0});
     _endpoints.insert(QStringLiteral("udp"), Endpoint{_deviceIp, 8080, 8080});
+    _endpoints.insert(QStringLiteral("bluetooth"), Endpoint{QString(), 0, 0});
     const Endpoint initial = _endpoints.value(_protocol);
     _host = initial.host;
     _port = initial.port;
@@ -37,6 +43,7 @@ Ywa_MobileComm::Ywa_MobileComm(QObject* parent)
     });
 
     bindManagerSignals();
+    bindBluetoothSignals();
 }
 
 Ywa_MobileComm::~Ywa_MobileComm()
@@ -48,6 +55,7 @@ Ywa_MobileComm::~Ywa_MobileComm()
     _tcpClient->disconnectFromHost();
     _tcpServer->stopListen();
     _udp->closeSocket();
+    _bluetooth->disconnectFromHost();
 }
 
 /**
@@ -250,7 +258,9 @@ void Ywa_MobileComm::setProtocol(const QString& protocol)
 {
     const QString normalized = (protocol == QLatin1String("tcpServer"))
         ? QStringLiteral("tcpServer")
-        : (protocol == QLatin1String("udp") ? QStringLiteral("udp") : QStringLiteral("tcpClient"));
+        : (protocol == QLatin1String("udp")
+               ? QStringLiteral("udp")
+               : (protocol == QLatin1String("bluetooth") ? QStringLiteral("bluetooth") : QStringLiteral("tcpClient")));
     if (normalized == _protocol)
     {
         return;
@@ -396,6 +406,27 @@ void Ywa_MobileComm::connectDevice()
         return;
     }
 
+    if (_protocol == QLatin1String("bluetooth"))
+    {
+        const QString address = _host.trimmed();
+        if (address.isEmpty())
+        {
+            setStateText(QStringLiteral("请先搜索并选择蓝牙设备"));
+            return;
+        }
+        const QString name = _bluetoothDeviceName.isEmpty() ? address : _bluetoothDeviceName;
+        runWithBluetoothPermission([this, address, name]() {
+            if (_protocol != QLatin1String("bluetooth"))
+            {
+                return;
+            }
+            setConnected(false);
+            setStateText(QStringLiteral("正在连接蓝牙 %1 …").arg(name));
+            _bluetooth->connectToDevice(address, name);
+        });
+        return;
+    }
+
     // UDP：先绑定本地端口，绑定成功后由 onUdpBound 设置远端地址与状态
     if (_localPort <= 0)
     {
@@ -418,6 +449,7 @@ void Ywa_MobileComm::disconnectDevice()
     _tcpClient->disconnectFromHost();
     _tcpServer->stopListen();
     _udp->closeSocket();
+    _bluetooth->disconnectFromHost();
     setConnected(false);
     if (_clientCount != 0)
     {
@@ -477,9 +509,13 @@ void Ywa_MobileComm::sendBytes(const QByteArray& data)
     {
         _tcpServer->sendData(data);
     }
-    else
+    else if (_protocol == QLatin1String("udp"))
     {
         _udp->sendData(data);
+    }
+    else
+    {
+        _bluetooth->sendData(data);
     }
 }
 
@@ -636,4 +672,159 @@ void Ywa_MobileComm::rebuildReceiveView()
         _receiveText += formatReceiveData(entry);
     }
     Q_EMIT receiveTextChanged();
+}
+
+/**
+ * @brief 绑定共享蓝牙管理器（Windows_App/Function/Ywa_BluetoothManager）的信号
+ */
+void Ywa_MobileComm::bindBluetoothSignals()
+{
+    connect(_bluetooth, &Ywa_BluetoothManager::devicesDiscovered, this,
+            [this](const QList<Ywa_BluetoothDeviceInfo>& devices) {
+                QVariantList list;
+                list.reserve(devices.size());
+                for (const Ywa_BluetoothDeviceInfo& device : devices)
+                {
+                    QVariantMap item;
+                    item.insert(QStringLiteral("address"), device.address);
+                    item.insert(QStringLiteral("name"), device.name);
+                    item.insert(QStringLiteral("paired"), device.paired);
+                    item.insert(QStringLiteral("connected"), device.connected);
+                    list.append(item);
+                }
+                _bluetoothDevices = list;
+                Q_EMIT bluetoothDevicesChanged();
+            });
+    connect(_bluetooth, &Ywa_BluetoothManager::scanFinished, this, [this](bool ok, const QString& message) {
+        setBluetoothScanning(false);
+        if (!ok)
+        {
+            setStateText(QStringLiteral("蓝牙搜索失败：%1").arg(message));
+        }
+        else if (!_connected && _protocol == QLatin1String("bluetooth"))
+        {
+            setStateText(QStringLiteral("搜索完成，点击设备发起连接"));
+        }
+    });
+    connect(_bluetooth, &Ywa_BluetoothManager::connected, this, [this](const QString& name, const QString& address) {
+        if (_protocol != QLatin1String("bluetooth"))
+        {
+            return;
+        }
+        _bluetoothDeviceName = name;
+        setConnected(true);
+        setStateText(QStringLiteral("蓝牙已连接：%1 (%2)").arg(name).arg(address));
+    });
+    connect(_bluetooth, &Ywa_BluetoothManager::disconnected, this, [this]() {
+        if (_protocol != QLatin1String("bluetooth"))
+        {
+            return;
+        }
+        const bool wasConnected = _connected;
+        stopLoopSend();
+        setConnected(false);
+        if (wasConnected)
+        {
+            setStateText(QStringLiteral("连接已断开"));
+        }
+    });
+    connect(_bluetooth, &Ywa_BluetoothManager::errorOccurred, this, [this](const QString& message) {
+        if (_protocol != QLatin1String("bluetooth"))
+        {
+            return;
+        }
+        stopLoopSend();
+        setConnected(false);
+        setStateText(QStringLiteral("蓝牙连接失败：%1").arg(message));
+    });
+    connect(_bluetooth, &Ywa_BluetoothManager::dataReceived, this, [this](const QByteArray& data) {
+        if (_protocol != QLatin1String("bluetooth"))
+        {
+            return;
+        }
+        appendReceived(data);
+    });
+}
+
+void Ywa_MobileComm::setBluetoothScanning(bool scanning)
+{
+    if (_bluetoothScanning == scanning)
+    {
+        return;
+    }
+    _bluetoothScanning = scanning;
+    Q_EMIT bluetoothScanningChanged();
+}
+
+/**
+ * @brief 请求蓝牙运行时权限（Android 12+ 附近设备 / 旧版位置权限由 QtBluetooth 按平台映射）
+ */
+void Ywa_MobileComm::runWithBluetoothPermission(const std::function<void()>& action)
+{
+#if QT_CONFIG(permission)
+    QBluetoothPermission permission;
+    permission.setCommunicationModes(QBluetoothPermission::Access);
+    if (qApp->checkPermission(permission) == Qt::PermissionStatus::Granted)
+    {
+        action();
+        return;
+    }
+    qApp->requestPermission(permission, this, [this, action](const QPermission& result) {
+        if (result.status() == Qt::PermissionStatus::Granted)
+        {
+            action();
+        }
+        else
+        {
+            setStateText(QStringLiteral("未授予蓝牙权限，请在系统设置中允许“附近设备”权限"));
+        }
+    });
+#else
+    action();
+#endif
+}
+
+/**
+ * @brief 搜索附近经典蓝牙设备（SPP / RFCOMM），结果通过 bluetoothDevices 属性刷新
+ */
+void Ywa_MobileComm::scanBluetoothDevices()
+{
+    if (_bluetoothScanning)
+    {
+        return;
+    }
+    runWithBluetoothPermission([this]() {
+        if (_protocol != QLatin1String("bluetooth"))
+        {
+            setProtocol(QStringLiteral("bluetooth"));
+        }
+        if (_bluetooth->isScanning())
+        {
+            return;
+        }
+        setBluetoothScanning(true);
+        setStateText(QStringLiteral("正在搜索蓝牙设备…"));
+        if (!_bluetooth->scanDevices(true))
+        {
+            setBluetoothScanning(false);
+        }
+    });
+}
+
+/**
+ * @brief 选择设备并连接：把协议切到蓝牙、记录设备地址与名称后发起连接
+ */
+void Ywa_MobileComm::connectBluetoothDevice(const QString& address, const QString& name)
+{
+    if (address.trimmed().isEmpty())
+    {
+        return;
+    }
+    if (_protocol != QLatin1String("bluetooth"))
+    {
+        setProtocol(QStringLiteral("bluetooth"));
+    }
+    _bluetoothDeviceName = name;
+    setHost(address.trimmed());
+    connectDevice();
 }

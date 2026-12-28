@@ -26,7 +26,7 @@ endif()
 set(QT_ROOT "${QT_ROOT}" CACHE PATH "Qt6 安装目录（安卓套件，含 bin/lib 的目录）")
 list(APPEND CMAKE_PREFIX_PATH "${QT_ROOT}")
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Multimedia)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Multimedia Bluetooth QuickDialogs2)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -44,6 +44,8 @@ set(YWA_SHARED_FUNCTION_SOURCES
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_UdpManager.h"
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_DebugDataEngine.cpp"
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_DebugDataEngine.h"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_BluetoothManager.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_BluetoothManager.h"
 )
 
 # ---------------------------------------------------------------- 主程序
@@ -56,6 +58,8 @@ qt_add_executable(WA_Mobile
     src/bridge/Ywa_MobileDebug.cpp
     src/bridge/Ywa_MobileSettings.h
     src/bridge/Ywa_MobileSettings.cpp
+    src/bridge/Ywa_MobileAccount.h
+    src/bridge/Ywa_MobileAccount.cpp
 
     resources.qrc
 
@@ -76,6 +80,7 @@ target_link_libraries(WA_Mobile PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+    Qt6::Bluetooth
 )
 
 # ---------------------------------------------------------------- QML 模块
@@ -88,6 +93,7 @@ set(YWA_QML_FILES
     ElaButton.qml
     ElaTextField.qml
     ElaSwitch.qml
+    CommConfigPanel.qml
     Main.qml
     CommPage.qml
     DebugPage.qml

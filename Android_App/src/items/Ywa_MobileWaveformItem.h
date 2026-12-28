@@ -32,6 +32,8 @@ public:
     Q_INVOKABLE void appendFrame(const QVariantList& values);
     // 设置通道名称（与解析引擎的通道名称列表对应）
     Q_INVOKABLE void setChannelNames(const QStringList& names);
+    // 绑定要显示的通道（默认未绑定任何通道：不绘制曲线）
+    Q_INVOKABLE void setBoundChannels(const QStringList& names);
     // 清空所有通道的采样数据（保留通道名称与颜色）
     Q_INVOKABLE void clear();
 
@@ -51,10 +53,12 @@ private:
 
     void ensureChannel(int index);
     static QColor defaultColor(int index);
+    bool isBound(const QString& name) const { return _boundChannels.contains(name); }
 
     QColor _textColor{QColor(0x87, 0x87, 0x87)};
     QColor _gridColor{QColor(0xD1, 0xD1, 0xD1, 0xB0)};
     QVector<Channel> _channels;
+    QStringList _boundChannels;
     static constexpr int kMaxSamples = 2000;
 };
 
