@@ -4,12 +4,14 @@ WA+ 的安卓端主程序，基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML�
 
 ## 当前进度
 
-代码开发中，**待本地编译与真机验证**（CMake / 编译 / 安装由用户执行）。
+持续开发中（已按授权自行构建并部署真机验证）。
 
 - ✅ 通信助手：TCP 客户端、TCP 服务端、UDP、**蓝牙（经典 SPP / RFCOMM，复用 `Ywa_BluetoothManager`，支持搜索设备与点击连接）**；通信页与调试页共用同一连接（`CommConfigPanel`）；文本 / HEX 显示、累计接收字节、发送、循环发送（间隔可调）、清空；TCP/UDP 默认本机 IP + 8080 端口并支持刷新 IP。
-- ✅ 调试页：顶部直接选择通信协议并连接；FireWater / KeyValue 数据解析；多通道实时波形（`WaveformItem` 自绘，**默认不绑定通道**，点击“选择通道”多选绑定接收数据通道 / 回显通道）；按键控件支持自定义按下指令、松开指令、按住持续发送开关与间隔；滑动条支持范围 / 步长 / 浮点 / 占位符；本地回显通道；控件配置本地 JSON 持久化。
+- ✅ 调试页：顶部直接选择通信协议并连接；FireWater / KeyValue 数据解析；多通道实时波形（`WaveformItem` 自绘，**默认不绑定通道**，点击“选择通道”多选绑定接收数据通道 / 回显通道）；按键控件支持自定义按下指令、松开指令、按住持续发送开关与间隔（`HoldButton` 长按接管触摸，不被外层滚动抢手势，按住期间按间隔持续重发按下指令、松开发送松开指令）；滑动条支持范围 / 步长 / 浮点 / 占位符；本地回显通道；控件配置本地 JSON 持久化。
+- ✅ 手柄式无线调试面板（调试页「手柄」子页签）：仿手机游戏 HUD 的深色面板，左下角虚拟轮盘（按住拖动按间隔持续发送方向 / 力度，支持 `%1` 角度 / `%2` 力度 / `%3` X / `%4` Y 占位符与自定义松开指令）+ 可自定义指令的技能按钮；「编辑」布局模式下可拖动技能按钮调整位置、点按轮盘或技能编辑指令、添加 / 删除技能，配置独立保存在 `debug_gamepad.json`。
+- ✅ 界面适配：Android 15+ edge-to-edge 下通过 `Ywa_MobileSystem`（WindowInsets）读取状态栏 / 手势导航栏真实高度，页面顶部与底部导航自动留出安全间距；底部悬浮胶囊导航 + SwipeView 左右滑动切页。
 - ✅ 账号：本地多账号注册 / 登录 / 记住登录状态 / 编辑昵称与签名 / 退出登录 / **从系统相册选择头像（读取 Android content:// 与本地文件，居中裁剪 256×256）**；数据保存在应用私有目录（accounts.json + avatars/）。
-- ✅ 设置：账号卡片、深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据（同时清理账号头像、调试控件、波形通道绑定、接收缓存）。
+- ✅ 设置：账号卡片、深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据（同时清理账号头像、调试控件、手柄面板、波形通道绑定、接收缓存）。
 - ✅ 图标与个性化资源：仅由 `Windows_App/Resource/MyLogo/WA.ico`、`WAjpg.jpg` 派生（启动图标 5 种密度 PNG + 自适应图标前景，应用内 Logo / 默认头像）。
 - ⏳ 后续计划：实时视频流（摄像头收发画面 / 语音）、实时视觉识别（端侧推理替换桌面 Python）、YOLO 训练 / 数据集制作、3D 视图、USB-OTG 串口等继续按阶段迁移。
 
@@ -25,12 +27,13 @@ Android_App/
 │  └─ res/                     自适应图标 / 各密度 mipmap / 颜色 / FileProvider 配置
 ├─ resources/icons/            WAjpg.jpg、WA.ico（拷贝自 Windows_App/Resource/MyLogo）
 └─ src/
-   ├─ main.cpp                 入口：创建通信 / 调试 / 设置 / 账号四个桥接对象并注入 QML 上下文
+   ├─ main.cpp                 入口：创建通信 / 调试 / 设置 / 账号 / 系统安全区桥接对象并注入 QML 上下文
    ├─ bridge/
    │  ├─ Ywa_MobileComm.*      通信桥接（封装 TCP 客户端 / TCP 服务端 / UDP / 蓝牙共享类）
-   │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 松开指令 / 回显 / 波形绑定 / JSON 持久化）
+   │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 手柄轮盘与技能按钮 / 松开指令 / 回显 / 波形绑定 / JSON 持久化）
    │  ├─ Ywa_MobileSettings.*  设置桥接（深浅模式 / 版本 / 清空本地数据）
-   │  └─ Ywa_MobileAccount.*   账号桥接（本地注册登录 / 资料 / 相册头像读取与裁剪）
+   │  ├─ Ywa_MobileAccount.*   账号桥接（本地注册登录 / 资料 / 相册头像读取与裁剪）
+   │  └─ Ywa_MobileSystem.*    系统安全区桥接（Android WindowInsets：状态栏 / 导航栏高度）
    ├─ items/
    │  └─ Ywa_MobileWaveformItem.*  QQuickPaintedItem 波形绘制控件
    └─ qml/
@@ -38,14 +41,16 @@ Android_App/
       ├─ ElaButton.qml         按 ElaPushButton 风格自绘的按钮
       ├─ ElaTextField.qml      按 ElaLineEdit 风格自绘的输入框
       ├─ ElaSwitch.qml         开关组件
+      ├─ HoldButton.qml        长按型按钮（调试按键 / 手柄技能共用，长按期间不被外层滑动抢手势）
       ├─ AppIcon.qml           自绘矢量图标（QtQuick.Shapes + PathSvg，跟随主题色）
       ├─ PillChip.qml          胶囊标签 / 筛选芯片
       ├─ IconButton.qml        圆形图标按钮
       ├─ BottomSheet.qml       底部抽屉（编辑 / 登录 / 确认弹层）
       ├─ CommConfigPanel.qml   可折叠连接卡片（协议胶囊 / 状态 / 参数 / 蓝牙设备列表，通信页与调试页共用）
-      ├─ Main.qml              主窗口：无顶栏，SwipeView 左右滑动 + 底部悬浮胶囊导航（图标 + 文字）
+      ├─ GamepadPad.qml        手柄式调试面板（虚拟轮盘 + 可拖动技能按钮 + 布局模式）
+      ├─ Main.qml              主窗口：无顶栏、按系统安全区留白，SwipeView 左右滑动 + 底部悬浮胶囊导航（图标 + 文字）
       ├─ CommPage.qml          通信页（顶部连接卡 + 聊天式接收区 + 底部输入栏）
-      ├─ DebugPage.qml         调试页（子页签：波形 / 控件 / 解析；通道胶囊绑定；FAB + 底部抽屉）
+      ├─ DebugPage.qml         调试页（子页签：波形 / 控件 / 手柄 / 解析；通道胶囊绑定；FAB + 底部抽屉）
       └─ SettingsPage.qml      设置页（账号资料卡 + 列表式设置 + 底部抽屉登录 / 资料 / 清空确认）
 ```
 
@@ -56,11 +61,12 @@ Android_App/
   - `Windows_App/Function/Ywa_TcpServerManager.*`
   - `Windows_App/Function/Ywa_UdpManager.*`（经 `Ywa_CameraStreamManager.h` 间接使用 `YwaMedia` 内联函数，需链接 `Qt6::Multimedia`）
   - `Windows_App/Function/Ywa_DebugDataEngine.*`
+  - `Windows_App/Function/Ywa_BluetoothManager.*`（经典蓝牙 SPP / RFCOMM）
 - **行为对齐桌面端**：
   - 接收显示：字符按 UTF-8 解码、不可见字符转 `\xNN`；HEX 每行 16 字节大写，与 `Ywa_PageCommBase` 一致。
   - 发送文本：UTF-8 + 追加 `\r\n`；调试命令支持 `\n \r \t` 转义，滑动条支持 `%1` / `%` 实时数值占位符，按键按住按间隔持续发送并回显 1/0，与 `Ywa_DebugWidget` 一致。
 - **通信与调试联动**：`commBridge.dataReceivedRaw` → `debugBridge.feedData`（解析引擎）；`debugBridge.sendRequested` → `commBridge.sendBytes`（当前协议连接）。
-- **未引用桌面专属类**：串口、蓝牙、文件关联、3D 视图、视觉训练脚本、配置目录迁移等。
+- **未引用桌面专属类**：串口、文件关联、3D 视图、视觉训练脚本 / 桌面 Python 推理、配置目录迁移等。
 
 ## 图标资源约定
 

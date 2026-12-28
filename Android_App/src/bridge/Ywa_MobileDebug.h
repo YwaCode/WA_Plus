@@ -29,6 +29,9 @@ class Ywa_MobileDebug : public QObject
     Q_PROPERTY(QStringList channelNames READ channelNames NOTIFY channelNamesChanged)
     Q_PROPERTY(QVariantList controls READ controls NOTIFY controlsChanged)
     Q_PROPERTY(QStringList boundChannels READ boundChannels NOTIFY boundChannelsChanged)
+    // 手柄式调试面板：虚拟轮盘设置 + 可拖动技能按钮列表
+    Q_PROPERTY(QVariantMap joystick READ joystick NOTIFY joystickChanged)
+    Q_PROPERTY(QVariantList padButtons READ padButtons NOTIFY padButtonsChanged)
 
 public:
     explicit Ywa_MobileDebug(QObject* parent = nullptr);
@@ -38,6 +41,8 @@ public:
     void setFormat(const QString& format);
     QStringList channelNames() const;
     QVariantList controls() const;
+    QVariantMap joystick() const;
+    QVariantList padButtons() const;
     // 已绑定的波形显示通道（默认空：波形不显示任何通道，用户按需多选绑定）
     QStringList boundChannels() const { return _boundChannels; }
     // 勾选 / 取消勾选某个通道的波形显示，并持久化绑定列表
@@ -62,11 +67,30 @@ public:
     // 直接发送一段命令文本（支持与桌面一致的 \n \r \t 转义）
     Q_INVOKABLE void sendText(const QString& text, bool appendNewLine);
 
+    // ---------------- 手柄式调试面板 ----------------
+    // 修改轮盘设置（command / releaseCommand / appendNewLine / intervalMs）
+    Q_INVOKABLE void updateJoystick(const QVariantMap& fields);
+    // 新增技能按钮（返回新按钮 id，按预设槽位自动找位置）
+    Q_INVOKABLE QString addPadButton();
+    // 修改技能按钮（title / command / releaseCommand / holdRepeat / appendNewLine / intervalMs / posX / posY）
+    Q_INVOKABLE void updatePadButton(const QString& id, const QVariantMap& fields);
+    Q_INVOKABLE void removePadButton(const QString& id);
+    // 技能按钮：按下发送按住指令并按间隔持续重发，松开停止并发送松开指令
+    Q_INVOKABLE void padButtonPressed(const QString& id, bool pressed);
+    // 轮盘：x / y 为 -1~1 的归一化坐标（x 向右为正，y 向上为正），拖动时按间隔持续发送当前方向与力度
+    Q_INVOKABLE void joystickInput(double x, double y);
+    // 轮盘松开：停止持续发送并发送轮盘松开指令
+    Q_INVOKABLE void joystickRelease();
+    // 清空本地数据时复位手柄面板（清空技能按钮、轮盘恢复默认指令）
+    Q_INVOKABLE void resetGamepad();
+
 Q_SIGNALS:
     void formatChanged();
     void channelNamesChanged();
     void controlsChanged();
     void boundChannelsChanged();
+    void joystickChanged();
+    void padButtonsChanged();
     // 合并帧（解析数据通道 + 本地回显通道），供波形控件绘制
     void frameValues(const QVariantList& values);
     // 需要经当前连接发送的字节（main.cpp 中转发给通信桥接 sendBytes）
@@ -89,6 +113,17 @@ private:
         double step{1.0};
         bool decimal{false}; // 滑动条按浮点（两位小数）发送
         int intervalMs{100};
+        // 手柄技能按钮在面板中的归一化位置（0~1，相对面板区域中心点）
+        double posX{0.82};
+        double posY{0.75};
+    };
+
+    struct JoystickConfig
+    {
+        QString command{QStringLiteral("%1,%2")}; // %1 角度 / %2 力度 / %3 横向 X / %4 纵向 Y
+        QString releaseCommand{QStringLiteral("0")};
+        bool appendNewLine{true};
+        int intervalMs{60};
     };
 
     int indexOfControl(const QString& id) const;
@@ -105,6 +140,15 @@ private:
     void releaseActiveButton();
     void saveBoundChannels() const;
 
+    // ---------------- 手柄式调试面板内部辅助 ----------------
+    int indexOfPadButton(const QString& id) const;
+    void releaseActivePadButton();
+    QByteArray encodeJoystickCommand() const;
+    void saveGamepad() const;
+    bool loadGamepad();
+    void seedDefaultGamepad();
+    static QString gamepadFilePath();
+
     Ywa_DebugDataEngine* _engine{nullptr};
     QString _format{QStringLiteral("firewater")};
     QList<Control> _controls;
@@ -113,6 +157,16 @@ private:
     // 按键持续发送定时器（同一时刻只处理一个被按住的按键，符合手机触屏操作）
     QTimer* _buttonTimer{nullptr};
     QString _activeButtonId;
+
+    // 手柄式调试面板状态：轮盘 + 技能按钮各自的持续发送定时器
+    JoystickConfig _joystick;
+    QList<Control> _padButtons;
+    QTimer* _padTimer{nullptr};
+    QString _activePadButtonId;
+    QTimer* _joystickTimer{nullptr};
+    bool _joystickActive{false};
+    double _joystickX{0.0};
+    double _joystickY{0.0};
 };
 
 #endif // YWA_MOBILEDEBUG_H

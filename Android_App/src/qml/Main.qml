@@ -18,12 +18,16 @@ ApplicationWindow {
 
     // 当前页索引：SwipeView 滑动与底部导航点击双向同步
     property int currentPage: 0
+    // Android 15+ 强制 edge-to-edge：按系统安全区给页面顶部 / 底部留白，避免内容压到状态栏和手势条
+    readonly property int topInset: systemBridge.statusBarHeight
+    readonly property int bottomInset: systemBridge.navigationBarHeight
 
     Theme { id: theme }
 
     SwipeView {
         id: swipeView
         anchors.fill: parent
+        anchors.topMargin: window.topInset + 8
         interactive: true
         currentIndex: window.currentPage
         onCurrentIndexChanged: window.currentPage = currentIndex
@@ -34,7 +38,7 @@ ApplicationWindow {
     }
 
     footer: Item {
-        height: 80
+        height: 80 + window.bottomInset
         width: parent ? parent.width : 0
 
         Rectangle {
@@ -44,7 +48,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.leftMargin: 18
             anchors.rightMargin: 18
-            anchors.bottomMargin: 12
+            anchors.bottomMargin: 12 + window.bottomInset
             height: 62
             radius: 31
             color: theme.navBar

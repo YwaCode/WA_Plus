@@ -13,11 +13,18 @@
 #include <QUuid>
 
 #include <utility>
+#include <cmath>
+
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+} // namespace
 
 Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
     : QObject(parent)
     , _engine(new Ywa_DebugDataEngine(this))
     , _buttonTimer(new QTimer(this))
+    , _padTimer(new QTimer(this))
+    , _joystickTimer(new QTimer(this))
 {
     // 解析引擎 -> 波形帧（把 QVector<double> 转成 QML 可直接使用的 QVariantList）
     connect(_engine, &Ywa_DebugDataEngine::frameParsed, this, [this](const QVector<double>& values) {
@@ -34,6 +41,7 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
     });
 
     // 按键持续发送：每次触发重新取控件当前配置
+    _buttonTimer->setTimerType(Qt::PreciseTimer);
     connect(_buttonTimer, &QTimer::timeout, this, [this]() {
         const int index = indexOfControl(_activeButtonId);
         if (index < 0 || _controls.at(index).type != QLatin1String("button"))
@@ -42,8 +50,33 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
             _activeButtonId.clear();
             return;
         }
-        const Control& control = _controls.at(index);
+        const Control control = _controls.at(index);
         Q_EMIT sendRequested(encodeFormatText(control.command, control.appendNewLine));
+    });
+
+    // 技能按钮持续发送
+    _padTimer->setTimerType(Qt::PreciseTimer);
+    connect(_padTimer, &QTimer::timeout, this, [this]() {
+        const int index = indexOfPadButton(_activePadButtonId);
+        if (index < 0)
+        {
+            _padTimer->stop();
+            _activePadButtonId.clear();
+            return;
+        }
+        const Control button = _padButtons.at(index);
+        Q_EMIT sendRequested(encodeFormatText(button.command, button.appendNewLine));
+    });
+
+    // 轮盘拖动期间按间隔持续发送当前方向 / 力度
+    _joystickTimer->setTimerType(Qt::PreciseTimer);
+    connect(_joystickTimer, &QTimer::timeout, this, [this]() {
+        if (!_joystickActive)
+        {
+            _joystickTimer->stop();
+            return;
+        }
+        Q_EMIT sendRequested(encodeJoystickCommand());
     });
 
     // 首次启动没有配置文件时给一组演示控件，之后以本地配置为准
@@ -51,6 +84,13 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
     {
         seedDefaultControls();
         saveControls();
+    }
+
+    // 手柄面板配置（独立文件 debug_gamepad.json），首次启动带默认轮盘与 2 个技能按钮
+    if (!loadGamepad())
+    {
+        seedDefaultGamepad();
+        saveGamepad();
     }
 
     // 波形绑定通道：默认没有，持久化在 QSettings（首次启动为空列表）
@@ -63,6 +103,14 @@ Ywa_MobileDebug::~Ywa_MobileDebug()
     if (_buttonTimer)
     {
         _buttonTimer->stop();
+    }
+    if (_padTimer)
+    {
+        _padTimer->stop();
+    }
+    if (_joystickTimer)
+    {
+        _joystickTimer->stop();
     }
 }
 
@@ -283,6 +331,19 @@ void Ywa_MobileDebug::updateControl(const QString& id, const QVariantMap& fields
     control.echoChannel = channel;
     control.echoEnabled = wantEcho;
 
+    // 正在按住该按键时配置变化：按新的间隔 / 开关同步持续发送定时器
+    if (_activeButtonId == id)
+    {
+        if (control.holdRepeat)
+        {
+            _buttonTimer->start(qBound(10, control.intervalMs, 10000));
+        }
+        else
+        {
+            _buttonTimer->stop();
+        }
+    }
+
     Q_EMIT controlsChanged();
     saveControls();
 }
@@ -340,7 +401,7 @@ void Ywa_MobileDebug::releaseActiveButton()
     {
         return;
     }
-    const Control& control = _controls.at(index);
+    const Control control = _controls.at(index);
     if (!control.releaseCommand.isEmpty())
     {
         Q_EMIT sendRequested(encodeFormatText(control.releaseCommand, control.appendNewLine));
@@ -354,7 +415,8 @@ void Ywa_MobileDebug::releaseActiveButton()
 /**
  * @brief 按键按下 / 松开
  * @details 按下：回显 1 -> 立即发送按下指令 -> holdRepeat 为真时按间隔持续发送；
- *          松开：停止持续发送 -> 发送松开指令（releaseCommand，可留空）-> 回显 0
+ *          松开：停止持续发送 -> 发送松开指令（releaseCommand，可留空）-> 回显 0。
+ *          只有当前记录为按住的按键收到松开事件才处理，避免界面重建等场景误发松开指令。
  */
 void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
 {
@@ -363,7 +425,7 @@ void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
     {
         return;
     }
-    const Control& control = _controls.at(index);
+    const Control control = _controls.at(index);
     if (control.type != QLatin1String("button"))
     {
         return;
@@ -396,17 +458,6 @@ void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
     if (_activeButtonId == id)
     {
         releaseActiveButton();
-        return;
-    }
-
-    // 容错：未记录为按住的按键收到松开事件时，仍补发松开指令并复位回显
-    if (!control.releaseCommand.isEmpty())
-    {
-        Q_EMIT sendRequested(encodeFormatText(control.releaseCommand, control.appendNewLine));
-    }
-    if (control.echoEnabled && !control.echoChannel.isEmpty())
-    {
-        _engine->setEchoChannelValue(control.echoChannel, 0.0);
     }
 }
 
@@ -637,6 +688,460 @@ bool Ywa_MobileDebug::loadControls()
             control.echoChannel = channel;
         }
         _controls.append(control);
+    }
+    return true;
+}
+
+// ================================================================ 手柄式调试面板
+
+QVariantMap Ywa_MobileDebug::joystick() const
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("command"), _joystick.command);
+    map.insert(QStringLiteral("releaseCommand"), _joystick.releaseCommand);
+    map.insert(QStringLiteral("appendNewLine"), _joystick.appendNewLine);
+    map.insert(QStringLiteral("intervalMs"), _joystick.intervalMs);
+    return map;
+}
+
+QVariantList Ywa_MobileDebug::padButtons() const
+{
+    QVariantList list;
+    list.reserve(_padButtons.size());
+    for (const Control& button : _padButtons)
+    {
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), button.id);
+        item.insert(QStringLiteral("title"), button.title);
+        item.insert(QStringLiteral("command"), button.command);
+        item.insert(QStringLiteral("releaseCommand"), button.releaseCommand);
+        item.insert(QStringLiteral("holdRepeat"), button.holdRepeat);
+        item.insert(QStringLiteral("appendNewLine"), button.appendNewLine);
+        item.insert(QStringLiteral("intervalMs"), button.intervalMs);
+        item.insert(QStringLiteral("posX"), button.posX);
+        item.insert(QStringLiteral("posY"), button.posY);
+        list.append(item);
+    }
+    return list;
+}
+
+int Ywa_MobileDebug::indexOfPadButton(const QString& id) const
+{
+    for (int i = 0; i < _padButtons.size(); ++i)
+    {
+        if (_padButtons.at(i).id == id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+QString Ywa_MobileDebug::gamepadFilePath()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return QDir(dir).filePath(QStringLiteral("debug_gamepad.json"));
+}
+
+/**
+ * @brief 修改轮盘设置（指令模板、松开指令、追加换行、持续发送间隔）
+ */
+void Ywa_MobileDebug::updateJoystick(const QVariantMap& fields)
+{
+    if (fields.contains(QStringLiteral("command")))
+    {
+        _joystick.command = fields.value(QStringLiteral("command")).toString();
+    }
+    if (fields.contains(QStringLiteral("releaseCommand")))
+    {
+        _joystick.releaseCommand = fields.value(QStringLiteral("releaseCommand")).toString();
+    }
+    if (fields.contains(QStringLiteral("appendNewLine")))
+    {
+        _joystick.appendNewLine = fields.value(QStringLiteral("appendNewLine")).toBool();
+    }
+    if (fields.contains(QStringLiteral("intervalMs")))
+    {
+        const int ms = fields.value(QStringLiteral("intervalMs")).toInt();
+        if (ms > 0)
+        {
+            _joystick.intervalMs = qBound(10, ms, 10000);
+        }
+    }
+    if (_joystickActive && _joystickTimer->interval() != _joystick.intervalMs)
+    {
+        _joystickTimer->start(_joystick.intervalMs);
+    }
+    Q_EMIT joystickChanged();
+    saveGamepad();
+}
+
+/**
+ * @brief 新增技能按钮：按预设槽位避开轮盘区域自动摆放，默认按住指令为序号、松开指令为 0
+ */
+QString Ywa_MobileDebug::addPadButton()
+{
+    static const double slotPositions[][2] = {
+        {0.82, 0.75},
+        {0.63, 0.57},
+        {0.82, 0.48},
+        {0.53, 0.82},
+        {0.41, 0.55},
+    };
+    const int slotCount = static_cast<int>(sizeof(slotPositions) / sizeof(slotPositions[0]));
+
+    Control button;
+    button.id = QStringLiteral("p_%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+    button.type = QStringLiteral("pad");
+    button.title = QStringLiteral("技能%1").arg(_padButtons.size() + 1);
+    button.command = QString::number(_padButtons.size() + 1);
+    button.releaseCommand = QStringLiteral("0");
+    button.holdRepeat = true;
+    button.appendNewLine = true;
+    button.intervalMs = 100;
+    const int slotIndex = _padButtons.size() % slotCount;
+    button.posX = slotPositions[slotIndex][0];
+    button.posY = slotPositions[slotIndex][1];
+    _padButtons.append(button);
+
+    Q_EMIT padButtonsChanged();
+    saveGamepad();
+    return button.id;
+}
+
+void Ywa_MobileDebug::updatePadButton(const QString& id, const QVariantMap& fields)
+{
+    const int index = indexOfPadButton(id);
+    if (index < 0)
+    {
+        return;
+    }
+    Control& button = _padButtons[index];
+    if (fields.contains(QStringLiteral("title")))
+    {
+        const QString title = fields.value(QStringLiteral("title")).toString().trimmed();
+        if (!title.isEmpty())
+        {
+            button.title = title;
+        }
+    }
+    if (fields.contains(QStringLiteral("command")))
+    {
+        button.command = fields.value(QStringLiteral("command")).toString();
+    }
+    if (fields.contains(QStringLiteral("releaseCommand")))
+    {
+        button.releaseCommand = fields.value(QStringLiteral("releaseCommand")).toString();
+    }
+    if (fields.contains(QStringLiteral("holdRepeat")))
+    {
+        button.holdRepeat = fields.value(QStringLiteral("holdRepeat")).toBool();
+    }
+    if (fields.contains(QStringLiteral("appendNewLine")))
+    {
+        button.appendNewLine = fields.value(QStringLiteral("appendNewLine")).toBool();
+    }
+    if (fields.contains(QStringLiteral("intervalMs")))
+    {
+        const int ms = fields.value(QStringLiteral("intervalMs")).toInt();
+        if (ms > 0)
+        {
+            button.intervalMs = qBound(10, ms, 10000);
+        }
+    }
+    if (fields.contains(QStringLiteral("posX")))
+    {
+        button.posX = qBound(0.06, fields.value(QStringLiteral("posX")).toDouble(), 0.94);
+    }
+    if (fields.contains(QStringLiteral("posY")))
+    {
+        button.posY = qBound(0.08, fields.value(QStringLiteral("posY")).toDouble(), 0.92);
+    }
+
+    if (_activePadButtonId == id)
+    {
+        if (button.holdRepeat)
+        {
+            _padTimer->start(qBound(10, button.intervalMs, 10000));
+        }
+        else
+        {
+            _padTimer->stop();
+        }
+    }
+    Q_EMIT padButtonsChanged();
+    saveGamepad();
+}
+
+void Ywa_MobileDebug::removePadButton(const QString& id)
+{
+    const int index = indexOfPadButton(id);
+    if (index < 0)
+    {
+        return;
+    }
+    if (_activePadButtonId == id)
+    {
+        _padTimer->stop();
+        _activePadButtonId.clear();
+    }
+    _padButtons.removeAt(index);
+    Q_EMIT padButtonsChanged();
+    saveGamepad();
+}
+
+void Ywa_MobileDebug::releaseActivePadButton()
+{
+    _padTimer->stop();
+    if (_activePadButtonId.isEmpty())
+    {
+        return;
+    }
+    const QString id = _activePadButtonId;
+    _activePadButtonId.clear();
+    const int index = indexOfPadButton(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control button = _padButtons.at(index);
+    if (!button.releaseCommand.isEmpty())
+    {
+        Q_EMIT sendRequested(encodeFormatText(button.releaseCommand, button.appendNewLine));
+    }
+}
+
+/**
+ * @brief 技能按钮按下 / 松开
+ * @details 按下立即发送按住指令，holdRepeat 为真时按间隔持续重发；松开发送松开指令（可留空）。
+ *          未处于按住状态的松开事件直接忽略，避免界面重建时误发指令。
+ */
+void Ywa_MobileDebug::padButtonPressed(const QString& id, bool pressed)
+{
+    const int index = indexOfPadButton(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control button = _padButtons.at(index);
+    if (pressed)
+    {
+        if (!_activePadButtonId.isEmpty())
+        {
+            if (_activePadButtonId == id)
+            {
+                return;
+            }
+            releaseActivePadButton();
+        }
+        Q_EMIT sendRequested(encodeFormatText(button.command, button.appendNewLine));
+        _activePadButtonId = id;
+        if (button.holdRepeat)
+        {
+            _padTimer->start(qBound(10, button.intervalMs, 10000));
+        }
+        return;
+    }
+    if (_activePadButtonId == id)
+    {
+        releaseActivePadButton();
+    }
+}
+
+/**
+ * @brief 轮盘拖动输入：记录归一化坐标；首次按下立即发送一次，之后由定时器按间隔持续发送
+ */
+void Ywa_MobileDebug::joystickInput(double x, double y)
+{
+    double nx = qBound(-1.0, x, 1.0);
+    double ny = qBound(-1.0, y, 1.0);
+    const double magnitude = std::hypot(nx, ny);
+    if (magnitude > 1.0)
+    {
+        nx /= magnitude;
+        ny /= magnitude;
+    }
+    _joystickX = nx;
+    _joystickY = ny;
+
+    if (!_joystickActive)
+    {
+        _joystickActive = true;
+        Q_EMIT sendRequested(encodeJoystickCommand());
+        _joystickTimer->start(qBound(10, _joystick.intervalMs, 10000));
+    }
+}
+
+void Ywa_MobileDebug::joystickRelease()
+{
+    _joystickTimer->stop();
+    _joystickX = 0.0;
+    _joystickY = 0.0;
+    if (!_joystickActive)
+    {
+        return;
+    }
+    _joystickActive = false;
+    if (!_joystick.releaseCommand.isEmpty())
+    {
+        Q_EMIT sendRequested(encodeFormatText(_joystick.releaseCommand, _joystick.appendNewLine));
+    }
+}
+
+/**
+ * @brief 生成轮盘指令文本：替换 %1 角度 / %2 力度 / %3 横向 X / %4 纵向 Y
+ * @details 角度 0° 指向右侧、逆时针增大；力度 0~100；X / Y 为 -100~100（向上为正）；
+ *          摇杆中心 8% 死区内视为 0。
+ */
+QByteArray Ywa_MobileDebug::encodeJoystickCommand() const
+{
+    double x = _joystickX;
+    double y = _joystickY;
+    double magnitude = std::hypot(x, y);
+    if (magnitude < 0.08)
+    {
+        x = 0.0;
+        y = 0.0;
+        magnitude = 0.0;
+    }
+    const int strength = qRound(qMin(1.0, magnitude) * 100.0);
+    double angle = 0.0;
+    if (magnitude > 0.0)
+    {
+        angle = std::atan2(y, x) * 180.0 / kPi;
+        if (angle < 0.0)
+        {
+            angle += 360.0;
+        }
+    }
+    const int angleInt = qRound(angle) % 360;
+    const int xInt = qRound(x * 100.0);
+    const int yInt = qRound(y * 100.0);
+
+    QString text = _joystick.command;
+    text.replace(QStringLiteral("%1"), QString::number(angleInt));
+    text.replace(QStringLiteral("%2"), QString::number(strength));
+    text.replace(QStringLiteral("%3"), QString::number(xInt));
+    text.replace(QStringLiteral("%4"), QString::number(yInt));
+    return encodeFormatText(text, _joystick.appendNewLine);
+}
+
+void Ywa_MobileDebug::resetGamepad()
+{
+    _padTimer->stop();
+    _activePadButtonId.clear();
+    _joystickTimer->stop();
+    _joystickActive = false;
+    _joystickX = 0.0;
+    _joystickY = 0.0;
+    _joystick = JoystickConfig();
+    _padButtons.clear();
+    Q_EMIT joystickChanged();
+    Q_EMIT padButtonsChanged();
+    saveGamepad();
+}
+
+void Ywa_MobileDebug::seedDefaultGamepad()
+{
+    _joystick = JoystickConfig();
+    _padButtons.clear();
+    addPadButton();
+    addPadButton();
+}
+
+void Ywa_MobileDebug::saveGamepad() const
+{
+    const QString path = gamepadFilePath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+
+    QJsonObject joystickObject;
+    joystickObject.insert(QStringLiteral("command"), _joystick.command);
+    joystickObject.insert(QStringLiteral("releaseCommand"), _joystick.releaseCommand);
+    joystickObject.insert(QStringLiteral("appendNewLine"), _joystick.appendNewLine);
+    joystickObject.insert(QStringLiteral("intervalMs"), _joystick.intervalMs);
+
+    QJsonArray buttonsArray;
+    for (const Control& button : _padButtons)
+    {
+        QJsonObject object;
+        object.insert(QStringLiteral("id"), button.id);
+        object.insert(QStringLiteral("title"), button.title);
+        object.insert(QStringLiteral("command"), button.command);
+        object.insert(QStringLiteral("releaseCommand"), button.releaseCommand);
+        object.insert(QStringLiteral("holdRepeat"), button.holdRepeat);
+        object.insert(QStringLiteral("appendNewLine"), button.appendNewLine);
+        object.insert(QStringLiteral("intervalMs"), button.intervalMs);
+        object.insert(QStringLiteral("posX"), button.posX);
+        object.insert(QStringLiteral("posY"), button.posY);
+        buttonsArray.append(object);
+    }
+
+    QJsonObject root;
+    root.insert(QStringLiteral("joystick"), joystickObject);
+    root.insert(QStringLiteral("buttons"), buttonsArray);
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        return;
+    }
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    file.commit();
+}
+
+bool Ywa_MobileDebug::loadGamepad()
+{
+    QFile file(gamepadFilePath());
+    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!document.isObject())
+    {
+        return false;
+    }
+    const QJsonObject root = document.object();
+    _joystick = JoystickConfig();
+    if (root.contains(QStringLiteral("joystick")))
+    {
+        const QJsonObject joystickObject = root.value(QStringLiteral("joystick")).toObject();
+        _joystick.command = joystickObject.value(QStringLiteral("command")).toString(_joystick.command);
+        _joystick.releaseCommand = joystickObject.value(QStringLiteral("releaseCommand")).toString(_joystick.releaseCommand);
+        _joystick.appendNewLine = joystickObject.value(QStringLiteral("appendNewLine")).toBool(true);
+        _joystick.intervalMs = qBound(10, joystickObject.value(QStringLiteral("intervalMs")).toInt(_joystick.intervalMs), 10000);
+    }
+
+    _padButtons.clear();
+    const QJsonArray array = root.value(QStringLiteral("buttons")).toArray();
+    for (const QJsonValue& value : array)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const QJsonObject object = value.toObject();
+        Control button;
+        button.type = QStringLiteral("pad");
+        button.id = object.value(QStringLiteral("id")).toString();
+        if (button.id.isEmpty())
+        {
+            button.id = QStringLiteral("p_%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+        }
+        button.title = object.value(QStringLiteral("title")).toString().trimmed();
+        if (button.title.isEmpty())
+        {
+            button.title = QStringLiteral("技能%1").arg(_padButtons.size() + 1);
+        }
+        button.command = object.value(QStringLiteral("command")).toString();
+        button.releaseCommand = object.value(QStringLiteral("releaseCommand")).toString();
+        button.holdRepeat = object.value(QStringLiteral("holdRepeat")).toBool(true);
+        button.appendNewLine = object.value(QStringLiteral("appendNewLine")).toBool(true);
+        button.intervalMs = qBound(10, object.value(QStringLiteral("intervalMs")).toInt(100), 10000);
+        button.posX = qBound(0.06, object.value(QStringLiteral("posX")).toDouble(0.82), 0.94);
+        button.posY = qBound(0.08, object.value(QStringLiteral("posY")).toDouble(0.75), 0.92);
+        _padButtons.append(button);
     }
     return true;
 }

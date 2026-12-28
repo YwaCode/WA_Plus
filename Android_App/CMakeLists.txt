@@ -60,6 +60,8 @@ qt_add_executable(WA_Mobile
     src/bridge/Ywa_MobileSettings.cpp
     src/bridge/Ywa_MobileAccount.h
     src/bridge/Ywa_MobileAccount.cpp
+    src/bridge/Ywa_MobileSystem.h
+    src/bridge/Ywa_MobileSystem.cpp
 
     resources.qrc
 
@@ -94,10 +96,12 @@ set(YWA_QML_FILES
     ElaButton.qml
     ElaTextField.qml
     ElaSwitch.qml
+    HoldButton.qml
     IconButton.qml
     PillChip.qml
     BottomSheet.qml
     CommConfigPanel.qml
+    GamepadPad.qml
     Main.qml
     CommPage.qml
     DebugPage.qml

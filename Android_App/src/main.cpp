@@ -7,6 +7,7 @@
 #include "Ywa_MobileComm.h"
 #include "Ywa_MobileDebug.h"
 #include "Ywa_MobileSettings.h"
+#include "Ywa_MobileSystem.h"
 #include "Ywa_MobileWaveformItem.h"
 
 /**
@@ -27,6 +28,7 @@ int main(int argc, char* argv[])
     Ywa_MobileDebug debug;
     Ywa_MobileSettings settings;
     Ywa_MobileAccount account;
+    Ywa_MobileSystem system;
 
     // 通信接收数据 -> 调试解析引擎；调试控件命令 -> 通信连接发送
     QObject::connect(&comm, &Ywa_MobileComm::dataReceivedRaw, &debug, &Ywa_MobileDebug::feedData);
@@ -39,6 +41,7 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::clearControls);
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::clearBoundChannels);
+    QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::resetGamepad);
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &account, &Ywa_MobileAccount::clearAllData);
 
     // 波形绘制控件通过 QML 模块 WaMobile（QML_NAMED_ELEMENT(WaveformItem)）注册，这里不再手动 qmlRegisterType
@@ -48,6 +51,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("debugBridge"), &debug);
     engine.rootContext()->setContextProperty(QStringLiteral("settingsBridge"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("accountBridge"), &account);
+    engine.rootContext()->setContextProperty(QStringLiteral("systemBridge"), &system);
 
     QObject::connect(
         &engine,
