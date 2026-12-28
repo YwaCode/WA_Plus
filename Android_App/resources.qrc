@@ -1,14 +1,7 @@
 <RCC>
-    <!-- 安卓端资源清单：QML 页面与图标（图标来源 Windows_App/Resource/MyLogo/WAjpg.jpg、WA.ico） -->
+    <!-- 安卓端资源清单：仅图标（来源 Windows_App/Resource/MyLogo/WAjpg.jpg、WA.ico）；
+         QML 页面由 CMake 的 qt_add_qml_module 注册到 WaMobile 模块 -->
     <qresource prefix="/">
-        <file alias="qml/Theme.qml">src/qml/Theme.qml</file>
-        <file alias="qml/ElaButton.qml">src/qml/ElaButton.qml</file>
-        <file alias="qml/ElaTextField.qml">src/qml/ElaTextField.qml</file>
-        <file alias="qml/ElaSwitch.qml">src/qml/ElaSwitch.qml</file>
-        <file alias="qml/Main.qml">src/qml/Main.qml</file>
-        <file alias="qml/CommPage.qml">src/qml/CommPage.qml</file>
-        <file alias="qml/DebugPage.qml">src/qml/DebugPage.qml</file>
-        <file alias="qml/SettingsPage.qml">src/qml/SettingsPage.qml</file>
         <file alias="icons/WAjpg.jpg">resources/icons/WAjpg.jpg</file>
         <file alias="icons/WA.ico">resources/icons/WA.ico</file>
     </qresource>

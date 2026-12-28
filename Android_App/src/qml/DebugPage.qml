@@ -2,8 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-import WaMobile.Items 1.0
-
 /**
  * 调试页（移动版）：数据解析（FireWater / KeyValue）+ 实时多通道波形 + 按键 / 滑动条控件。
  * 解析引擎与命令格式复用共享业务层（Ywa_DebugDataEngine / 与桌面调试控件一致的命令展开规则）；

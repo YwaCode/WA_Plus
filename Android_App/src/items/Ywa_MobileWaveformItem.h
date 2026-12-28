@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVector>
+#include <QtQml/qqmlregistration.h>
 
 /**
  * @brief 安卓端实时波形控件（QQuickPaintedItem 自绘，沿用桌面 Ywa_WaveformWidget 的配色与数据流）
@@ -15,6 +16,7 @@
 class Ywa_MobileWaveformItem : public QQuickPaintedItem
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(WaveformItem)
     Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor NOTIFY textColorChanged)
     Q_PROPERTY(QColor gridColor READ gridColor WRITE setGridColor NOTIFY gridColorChanged)
 

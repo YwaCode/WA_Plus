@@ -57,9 +57,6 @@ qt_add_executable(WA_Mobile
     src/bridge/Ywa_MobileSettings.h
     src/bridge/Ywa_MobileSettings.cpp
 
-    src/items/Ywa_MobileWaveformItem.h
-    src/items/Ywa_MobileWaveformItem.cpp
-
     resources.qrc
 
     ${YWA_SHARED_FUNCTION_SOURCES}
@@ -79,6 +76,36 @@ target_link_libraries(WA_Mobile PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+)
+
+# ---------------------------------------------------------------- QML 模块
+# 页面 QML 与波形控件（QML_NAMED_ELEMENT(WaveformItem)）统一注册到 WaMobile 模块：
+# - QML_FILES 的资源别名设为文件名，统一落在模块根目录，同模块组件与 C++ 类型可直接互相引用；
+# - main.cpp 通过 engine.loadFromModule("WaMobile", "Main") 加载；
+# - 图标资源仍由 resources.qrc 提供（qrc:/icons/...）。
+set(YWA_QML_FILES
+    Theme.qml
+    ElaButton.qml
+    ElaTextField.qml
+    ElaSwitch.qml
+    Main.qml
+    CommPage.qml
+    DebugPage.qml
+    SettingsPage.qml
+)
+foreach(_ywa_qml IN LISTS YWA_QML_FILES)
+    set_source_files_properties("src/qml/${_ywa_qml}" PROPERTIES QT_RESOURCE_ALIAS "${_ywa_qml}")
+endforeach()
+list(TRANSFORM YWA_QML_FILES PREPEND "src/qml/")
+
+qt_add_qml_module(WA_Mobile
+    URI WaMobile
+    VERSION 1.0
+    QML_FILES
+        ${YWA_QML_FILES}
+    SOURCES
+        src/items/Ywa_MobileWaveformItem.h
+        src/items/Ywa_MobileWaveformItem.cpp
 )
 
 # ---------------------------------------------------------------- 安卓打包配置

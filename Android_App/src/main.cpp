@@ -2,8 +2,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
-#include <QUrl>
-#include <qqml.h>
 
 #include "Ywa_MobileComm.h"
 #include "Ywa_MobileDebug.h"
@@ -39,8 +37,7 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &debug, &Ywa_MobileDebug::clearControls);
 
-    // 波形绘制控件注册到 QML（Qt Quick 页面内通过 import WaMobile.Items 使用）
-    qmlRegisterType<Ywa_MobileWaveformItem>("WaMobile.Items", 1, 0, "WaveformItem");
+    // 波形绘制控件通过 QML 模块 WaMobile（QML_NAMED_ELEMENT(WaveformItem)）注册，这里不再手动 qmlRegisterType
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("commBridge"), &comm);
@@ -54,7 +51,8 @@ int main(int argc, char* argv[])
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection);
 
-    engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+    // 页面在 CMake 的 qt_add_qml_module 中注册为 WaMobile 模块，从模块加载 Main.qml
+    engine.loadFromModule(QStringLiteral("WaMobile"), QStringLiteral("Main"));
     if (engine.rootObjects().isEmpty())
     {
         return -1;
