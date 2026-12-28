@@ -81,9 +81,10 @@ target_link_libraries(WA_Mobile PRIVATE
 )
 
 # ---------------------------------------------------------------- 安卓打包配置
+# 目标 SDK 版本与本机 Android SDK 已安装的 platforms/android-35 对齐，避免 Gradle 找不到对应平台
 set_target_properties(WA_Mobile PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     QT_ANDROID_PACKAGE_NAME "com.ywacode.waplus"
     QT_ANDROID_MIN_SDK_VERSION 26
-    QT_ANDROID_TARGET_SDK_VERSION 34
+    QT_ANDROID_TARGET_SDK_VERSION 35
 )
