@@ -49,9 +49,12 @@ WA+/
 │  ├─ Resource/                3D 资源、YOLO 驱动脚本、Logo 等
 │  ├─ Logo.rc                  程序图标资源
 │  └─ YwaResource.qrc          应用资源清单
+├─ Android_App/                安卓端工程（Qt for Android + Qt Quick，首期通信 / 调试 / 设置）
 ├─ bin/                        构建输出与运行时目录（不纳入版本控制）
 └─ out/                        CMake 构建中间目录（不纳入版本控制）
 ```
+
+安卓端的功能进度、目录结构与构建步骤见 [`Android_App/README.md`](Android_App/README.md)。
 
 ## 运行环境与依赖
 

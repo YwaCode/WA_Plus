@@ -1,0 +1,89 @@
+cmake_minimum_required(VERSION 3.21)
+
+# 安卓端工程（WA+ Mobile）：独立于 Windows_App 的 CMake 工程，
+# 通过显式引用 Windows_App/Function 的跨平台业务类实现代码复用。
+project(WA_Mobile VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# ---------------------------------------------------------------- Qt6（安卓套件）
+# 默认使用本机 Qt for Android 套件（arm64-v8a），可用 -DQT_ROOT=... 覆盖
+if(NOT DEFINED QT_ROOT OR QT_ROOT STREQUAL "")
+    if(DEFINED ENV{QTDIR})
+        set(QT_ROOT "$ENV{QTDIR}")
+    else()
+        set(QT_ROOT "D:/FuckingApp/Qt/6.8.3/android_arm64_v8a")
+    endif()
+endif()
+set(QT_ROOT "${QT_ROOT}" CACHE PATH "Qt6 安装目录（安卓套件，含 bin/lib 的目录）")
+list(APPEND CMAKE_PREFIX_PATH "${QT_ROOT}")
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Multimedia)
+
+qt_standard_project_setup(REQUIRES 6.5)
+
+# ---------------------------------------------------------------- 共享业务层
+# 显式列出 Windows_App/Function 中的跨平台子集（不使用 GLOB，避免把桌面专属类带进来）。
+# 注意：Ywa_UdpManager.cpp 通过 Ywa_CameraStreamManager.h 用到 YwaMedia 内联函数与 QtMultimedia 头。
+set(YWA_SHARED_FUNCTION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Windows_App/Function")
+
+set(YWA_SHARED_FUNCTION_SOURCES
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_TcpClientManager.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_TcpClientManager.h"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_TcpServerManager.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_TcpServerManager.h"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_UdpManager.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_UdpManager.h"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_DebugDataEngine.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_DebugDataEngine.h"
+)
+
+# ---------------------------------------------------------------- 主程序
+qt_add_executable(WA_Mobile
+    src/main.cpp
+
+    src/bridge/Ywa_MobileComm.h
+    src/bridge/Ywa_MobileComm.cpp
+    src/bridge/Ywa_MobileDebug.h
+    src/bridge/Ywa_MobileDebug.cpp
+    src/bridge/Ywa_MobileSettings.h
+    src/bridge/Ywa_MobileSettings.cpp
+
+    src/items/Ywa_MobileWaveformItem.h
+    src/items/Ywa_MobileWaveformItem.cpp
+
+    resources.qrc
+
+    ${YWA_SHARED_FUNCTION_SOURCES}
+)
+
+target_include_directories(WA_Mobile PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/bridge"
+    "${YWA_SHARED_FUNCTION_DIR}"
+)
+
+target_link_libraries(WA_Mobile PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Network
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Multimedia
+)
+
+# ---------------------------------------------------------------- 安卓打包配置
+set_target_properties(WA_Mobile PROPERTIES
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+    QT_ANDROID_PACKAGE_NAME "com.ywacode.waplus"
+    QT_ANDROID_MIN_SDK_VERSION 26
+    QT_ANDROID_TARGET_SDK_VERSION 34
+)

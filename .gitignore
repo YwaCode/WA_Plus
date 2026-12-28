@@ -29,3 +29,21 @@ bin/
 .workbuddy/
 __pycache__/
 *.pyc
+
+# Android / Qt for Android 编译产出
+Android_App/build/
+Android_App/out/
+Android_App/android-build*/
+Android_App/android-build-*/
+Android_App/.gradle/
+Android_App/.cxx/
+Android_App/android/.gradle/
+Android_App/android/build/
+Android_App/android/local.properties
+.gradle/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore

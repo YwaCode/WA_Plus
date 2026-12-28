@@ -1,0 +1,545 @@
+#include "Ywa_MobileDebug.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUuid>
+
+#include <utility>
+
+Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
+    : QObject(parent)
+    , _engine(new Ywa_DebugDataEngine(this))
+    , _buttonTimer(new QTimer(this))
+{
+    // 解析引擎 -> 波形帧（把 QVector<double> 转成 QML 可直接使用的 QVariantList）
+    connect(_engine, &Ywa_DebugDataEngine::frameParsed, this, [this](const QVector<double>& values) {
+        QVariantList list;
+        list.reserve(values.size());
+        for (const double value : values)
+        {
+            list.append(value);
+        }
+        Q_EMIT frameValues(list);
+    });
+    connect(_engine, &Ywa_DebugDataEngine::channelNamesChanged, this, [this](const QStringList&) {
+        Q_EMIT channelNamesChanged();
+    });
+
+    // 按键持续发送：每次触发重新取控件当前配置
+    connect(_buttonTimer, &QTimer::timeout, this, [this]() {
+        const int index = indexOfControl(_activeButtonId);
+        if (index < 0 || _controls.at(index).type != QLatin1String("button"))
+        {
+            _buttonTimer->stop();
+            _activeButtonId.clear();
+            return;
+        }
+        const Control& control = _controls.at(index);
+        Q_EMIT sendRequested(encodeFormatText(control.command, control.appendNewLine));
+    });
+
+    // 首次启动没有配置文件时给一组演示控件，之后以本地配置为准
+    if (!loadControls())
+    {
+        seedDefaultControls();
+        saveControls();
+    }
+}
+
+Ywa_MobileDebug::~Ywa_MobileDebug()
+{
+    if (_buttonTimer)
+    {
+        _buttonTimer->stop();
+    }
+}
+
+QStringList Ywa_MobileDebug::channelNames() const
+{
+    return _engine->channelNames();
+}
+
+QVariantList Ywa_MobileDebug::controls() const
+{
+    QVariantList list;
+    list.reserve(_controls.size());
+    for (const Control& control : _controls)
+    {
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), control.id);
+        item.insert(QStringLiteral("type"), control.type);
+        item.insert(QStringLiteral("title"), control.title);
+        item.insert(QStringLiteral("command"), control.command);
+        item.insert(QStringLiteral("appendNewLine"), control.appendNewLine);
+        item.insert(QStringLiteral("echoEnabled"), control.echoEnabled);
+        item.insert(QStringLiteral("echoChannel"), control.echoChannel);
+        item.insert(QStringLiteral("minValue"), control.minValue);
+        item.insert(QStringLiteral("maxValue"), control.maxValue);
+        item.insert(QStringLiteral("step"), control.step);
+        item.insert(QStringLiteral("decimal"), control.decimal);
+        item.insert(QStringLiteral("intervalMs"), control.intervalMs);
+        list.append(item);
+    }
+    return list;
+}
+
+void Ywa_MobileDebug::setFormat(const QString& format)
+{
+    const QString normalized = (format == QLatin1String("keyvalue")) ? QStringLiteral("keyvalue") : QStringLiteral("firewater");
+    if (normalized == _format)
+    {
+        return;
+    }
+    _format = normalized;
+    _engine->setFormat(normalized == QLatin1String("keyvalue") ? Ywa_DebugDataEngine::Format::KeyValue
+                                                               : Ywa_DebugDataEngine::Format::FireWater);
+    _engine->reset();
+    Q_EMIT formatChanged();
+}
+
+void Ywa_MobileDebug::feedData(const QByteArray& data)
+{
+    _engine->feedData(data);
+}
+
+void Ywa_MobileDebug::resetEngine()
+{
+    _engine->reset();
+}
+
+int Ywa_MobileDebug::indexOfControl(const QString& id) const
+{
+    for (int i = 0; i < _controls.size(); ++i)
+    {
+        if (_controls.at(i).id == id)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int Ywa_MobileDebug::countControlsByType(const QString& type) const
+{
+    int count = 0;
+    for (const Control& control : _controls)
+    {
+        if (control.type == type)
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+QString Ywa_MobileDebug::echoPrefixFor(const Control& control)
+{
+    return control.type == QLatin1String("slider") ? QStringLiteral("滑动条") : QStringLiteral("按键");
+}
+
+/**
+ * @brief 添加控件：默认值与桌面端语义一致（按键发送 "1"、滑动条按 "%1" 发送实时数值）
+ */
+QString Ywa_MobileDebug::addControl(const QString& type)
+{
+    Control control;
+    control.type = (type == QLatin1String("slider")) ? QStringLiteral("slider") : QStringLiteral("button");
+    control.id = QStringLiteral("c_%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+    if (control.type == QLatin1String("slider"))
+    {
+        control.title = QStringLiteral("滑动条%1").arg(countControlsByType(control.type) + 1);
+        control.command = QStringLiteral("%1");
+        control.appendNewLine = true;
+        control.intervalMs = 50;
+    }
+    else
+    {
+        control.title = QStringLiteral("按键%1").arg(countControlsByType(control.type) + 1);
+        control.command = QStringLiteral("1");
+        control.appendNewLine = true;
+        control.intervalMs = 100;
+    }
+    _controls.append(control);
+    Q_EMIT controlsChanged();
+    saveControls();
+    return control.id;
+}
+
+/**
+ * @brief 编辑控件属性（只更新传入的字段）
+ * @details 支持字段：title / command / appendNewLine / echoEnabled / echoChannel /
+ *          min / max / step / decimal / intervalMs；回显开关与通道名变化时同步注册 / 注销引擎通道
+ */
+void Ywa_MobileDebug::updateControl(const QString& id, const QVariantMap& fields)
+{
+    const int index = indexOfControl(id);
+    if (index < 0)
+    {
+        return;
+    }
+
+    Control& control = _controls[index];
+    const bool oldEchoEnabled = control.echoEnabled;
+    const QString oldEchoChannel = control.echoChannel;
+
+    if (fields.contains(QStringLiteral("title")))
+    {
+        const QString title = fields.value(QStringLiteral("title")).toString().trimmed();
+        if (!title.isEmpty())
+        {
+            control.title = title;
+        }
+    }
+    if (fields.contains(QStringLiteral("command")))
+    {
+        control.command = fields.value(QStringLiteral("command")).toString();
+    }
+    if (fields.contains(QStringLiteral("appendNewLine")))
+    {
+        control.appendNewLine = fields.value(QStringLiteral("appendNewLine")).toBool();
+    }
+    if (fields.contains(QStringLiteral("intervalMs")))
+    {
+        control.intervalMs = qBound(10, fields.value(QStringLiteral("intervalMs")).toInt(control.intervalMs), 10000);
+    }
+    if (fields.contains(QStringLiteral("min")))
+    {
+        control.minValue = fields.value(QStringLiteral("min")).toInt();
+    }
+    if (fields.contains(QStringLiteral("max")))
+    {
+        control.maxValue = fields.value(QStringLiteral("max")).toInt();
+    }
+    if (fields.contains(QStringLiteral("step")))
+    {
+        const double step = fields.value(QStringLiteral("step")).toDouble();
+        if (step > 0.0)
+        {
+            control.step = step;
+        }
+    }
+    if (fields.contains(QStringLiteral("decimal")))
+    {
+        control.decimal = fields.value(QStringLiteral("decimal")).toBool();
+    }
+    if (control.maxValue < control.minValue)
+    {
+        std::swap(control.minValue, control.maxValue);
+    }
+    if (control.maxValue == control.minValue)
+    {
+        control.maxValue = control.minValue + 1;
+    }
+
+    // ---------------- 本地回显通道 ----------------
+    const bool wantEcho = fields.contains(QStringLiteral("echoEnabled"))
+        ? fields.value(QStringLiteral("echoEnabled")).toBool()
+        : oldEchoEnabled;
+    QString channel = fields.contains(QStringLiteral("echoChannel"))
+        ? fields.value(QStringLiteral("echoChannel")).toString().trimmed()
+        : oldEchoChannel;
+
+    const bool sameActive = oldEchoEnabled && wantEcho && !oldEchoChannel.isEmpty()
+        && channel == oldEchoChannel && _engine->echoChannels().contains(oldEchoChannel);
+    if (!sameActive)
+    {
+        if (oldEchoEnabled && !oldEchoChannel.isEmpty())
+        {
+            _engine->unregisterEchoChannel(oldEchoChannel);
+        }
+        if (wantEcho)
+        {
+            if (channel.isEmpty() || _engine->channelNames().contains(channel))
+            {
+                channel = _engine->uniqueEchoChannelName(echoPrefixFor(control));
+            }
+            _engine->registerEchoChannel(channel);
+        }
+    }
+    control.echoChannel = channel;
+    control.echoEnabled = wantEcho;
+
+    Q_EMIT controlsChanged();
+    saveControls();
+}
+
+void Ywa_MobileDebug::removeControl(const QString& id)
+{
+    const int index = indexOfControl(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control control = _controls.at(index);
+    if (control.echoEnabled && !control.echoChannel.isEmpty())
+    {
+        _engine->unregisterEchoChannel(control.echoChannel);
+    }
+    if (_activeButtonId == id)
+    {
+        _buttonTimer->stop();
+        _activeButtonId.clear();
+    }
+    _controls.removeAt(index);
+    Q_EMIT controlsChanged();
+    saveControls();
+}
+
+void Ywa_MobileDebug::clearControls()
+{
+    _buttonTimer->stop();
+    _activeButtonId.clear();
+    const QStringList echoChannels = _engine->echoChannels();
+    for (const QString& name : echoChannels)
+    {
+        _engine->unregisterEchoChannel(name);
+    }
+    _controls.clear();
+    Q_EMIT controlsChanged();
+    saveControls();
+}
+
+/**
+ * @brief 按键按下 / 松开：与桌面按键控件一致
+ * @details 按下：回显 1 -> 立即发送一次 -> 按 intervalMs 持续发送；松开 / 取消：停止发送并回显 0
+ */
+void Ywa_MobileDebug::buttonPressed(const QString& id, bool pressed)
+{
+    const int index = indexOfControl(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control& control = _controls.at(index);
+    if (control.type != QLatin1String("button"))
+    {
+        return;
+    }
+
+    if (pressed)
+    {
+        // 切换按住的按键时，先把上一个按键的回显复位为 0
+        if (!_activeButtonId.isEmpty() && _activeButtonId != id)
+        {
+            const int previousIndex = indexOfControl(_activeButtonId);
+            if (previousIndex >= 0)
+            {
+                const Control& previous = _controls.at(previousIndex);
+                if (previous.echoEnabled && !previous.echoChannel.isEmpty())
+                {
+                    _engine->setEchoChannelValue(previous.echoChannel, 0.0);
+                }
+            }
+        }
+        if (control.echoEnabled && !control.echoChannel.isEmpty())
+        {
+            _engine->setEchoChannelValue(control.echoChannel, 1.0);
+        }
+        Q_EMIT sendRequested(encodeFormatText(control.command, control.appendNewLine));
+        _activeButtonId = id;
+        _buttonTimer->start(qBound(10, control.intervalMs, 10000));
+        return;
+    }
+
+    if (_activeButtonId == id)
+    {
+        _buttonTimer->stop();
+        _activeButtonId.clear();
+    }
+    if (control.echoEnabled && !control.echoChannel.isEmpty())
+    {
+        _engine->setEchoChannelValue(control.echoChannel, 0.0);
+    }
+}
+
+/**
+ * @brief 滑动条变化：量化取值 -> 写入回显通道 -> 按命令格式替换占位符发送
+ * @details 与 Windows 端 Ywa_DebugWidget::sendSliderValue 逻辑保持一致
+ */
+void Ywa_MobileDebug::sliderChanged(const QString& id, double normalized)
+{
+    const int index = indexOfControl(id);
+    if (index < 0)
+    {
+        return;
+    }
+    const Control& control = _controls.at(index);
+    if (control.type != QLatin1String("slider"))
+    {
+        return;
+    }
+
+    const double ratio = qBound(0.0, normalized, 100.0) / 100.0;
+    double value = control.minValue + (control.maxValue - control.minValue) * ratio;
+    if (control.step > 0.0)
+    {
+        value = control.minValue + static_cast<double>(qRound64((value - control.minValue) / control.step)) * control.step;
+    }
+    value = qBound(static_cast<double>(control.minValue), value, static_cast<double>(control.maxValue));
+
+    if (control.echoEnabled && !control.echoChannel.isEmpty())
+    {
+        _engine->setEchoChannelValue(control.echoChannel, value);
+    }
+
+    const QString valueText = control.decimal ? QString::number(value, 'f', 2) : QString::number(qRound64(value));
+    QString text = control.command;
+    if (text.contains(QStringLiteral("%1")))
+    {
+        text = text.arg(valueText);
+    }
+    else if (text.contains(QLatin1Char('%')))
+    {
+        text.replace(QLatin1Char('%'), valueText);
+    }
+    else
+    {
+        text += valueText;
+    }
+    Q_EMIT sendRequested(encodeFormatText(text, control.appendNewLine));
+}
+
+void Ywa_MobileDebug::sendText(const QString& text, bool appendNewLine)
+{
+    Q_EMIT sendRequested(encodeFormatText(text, appendNewLine));
+}
+
+/**
+ * @brief 把配置文本里的 \n \r \t 转义还原，并按需追加换行后转为 UTF-8 字节
+ * @details 与 Windows 端 Ywa_DebugWidget::encodeFormatText 逻辑保持一致
+ */
+QByteArray Ywa_MobileDebug::encodeFormatText(const QString& text, bool appendNewLine) const
+{
+    QString result = text;
+    result.replace(QStringLiteral("\\n"), QStringLiteral("\n"));
+    result.replace(QStringLiteral("\\r"), QStringLiteral("\r"));
+    result.replace(QStringLiteral("\\t"), QStringLiteral("\t"));
+    if (appendNewLine && !result.endsWith(QLatin1Char('\n')))
+    {
+        result.append(QLatin1Char('\n'));
+    }
+    return result.toUtf8();
+}
+
+QString Ywa_MobileDebug::storageFilePath()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return QDir(dir).filePath(QStringLiteral("debug_controls.json"));
+}
+
+/**
+ * @brief 首次启动的演示控件：一个按键与一个滑动条
+ */
+void Ywa_MobileDebug::seedDefaultControls()
+{
+    addControl(QStringLiteral("button"));
+    addControl(QStringLiteral("slider"));
+}
+
+/**
+ * @brief 保存控件配置（QSaveFile 原子写入应用私有目录）
+ */
+void Ywa_MobileDebug::saveControls() const
+{
+    const QString path = storageFilePath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+
+    QJsonArray array;
+    for (const Control& control : _controls)
+    {
+        QJsonObject object;
+        object.insert(QStringLiteral("id"), control.id);
+        object.insert(QStringLiteral("type"), control.type);
+        object.insert(QStringLiteral("title"), control.title);
+        object.insert(QStringLiteral("command"), control.command);
+        object.insert(QStringLiteral("appendNewLine"), control.appendNewLine);
+        object.insert(QStringLiteral("echoEnabled"), control.echoEnabled);
+        object.insert(QStringLiteral("echoChannel"), control.echoChannel);
+        object.insert(QStringLiteral("min"), control.minValue);
+        object.insert(QStringLiteral("max"), control.maxValue);
+        object.insert(QStringLiteral("step"), control.step);
+        object.insert(QStringLiteral("decimal"), control.decimal);
+        object.insert(QStringLiteral("intervalMs"), control.intervalMs);
+        array.append(object);
+    }
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        return;
+    }
+    file.write(QJsonDocument(array).toJson(QJsonDocument::Indented));
+    file.commit();
+}
+
+/**
+ * @brief 读取控件配置：文件不存在时返回 false（由构造流程写入演示控件）
+ */
+bool Ywa_MobileDebug::loadControls()
+{
+    QFile file(storageFilePath());
+    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!document.isArray())
+    {
+        return false;
+    }
+
+    _controls.clear();
+    for (const QJsonValue& value : document.array())
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const QJsonObject object = value.toObject();
+        Control control;
+        control.id = object.value(QStringLiteral("id")).toString();
+        if (control.id.isEmpty())
+        {
+            control.id = QStringLiteral("c_%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
+        }
+        control.type = object.value(QStringLiteral("type")).toString() == QLatin1String("slider")
+            ? QStringLiteral("slider")
+            : QStringLiteral("button");
+        control.title = object.value(QStringLiteral("title")).toString().trimmed();
+        if (control.title.isEmpty())
+        {
+            control.title = control.type == QLatin1String("slider") ? QStringLiteral("滑动条") : QStringLiteral("按键");
+        }
+        control.command = object.value(QStringLiteral("command")).toString();
+        control.appendNewLine = object.value(QStringLiteral("appendNewLine")).toBool(true);
+        control.echoEnabled = object.value(QStringLiteral("echoEnabled")).toBool(false);
+        control.echoChannel = object.value(QStringLiteral("echoChannel")).toString().trimmed();
+        control.minValue = object.value(QStringLiteral("min")).toInt(0);
+        control.maxValue = object.value(QStringLiteral("max")).toInt(100);
+        control.step = object.value(QStringLiteral("step")).toDouble(1.0);
+        control.decimal = object.value(QStringLiteral("decimal")).toBool(false);
+        control.intervalMs = qBound(10, object.value(QStringLiteral("intervalMs")).toInt(100), 10000);
+
+        // 恢复已开启的本地回显通道
+        if (control.echoEnabled)
+        {
+            QString channel = control.echoChannel;
+            if (channel.isEmpty() || _engine->channelNames().contains(channel))
+            {
+                channel = _engine->uniqueEchoChannelName(echoPrefixFor(control));
+            }
+            _engine->registerEchoChannel(channel);
+            control.echoChannel = channel;
+        }
+        _controls.append(control);
+    }
+    return true;
+}

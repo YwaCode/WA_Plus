@@ -1,0 +1,94 @@
+# WA+ Android（Android_App）
+
+WA+ 的安卓端主程序，基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML）** 开发。与 Windows 端的 `Windows_App/` 共用同一仓库，业务数据层通过显式引用 `Windows_App/Function/` 中的跨平台子集实现复用；UI 按 ElaWidgetTools 的配色、圆角与控件风格在手机上重新实现（Ela 为 Qt Widgets 桌面组件库，不直接用于安卓 QML）。
+
+## 当前进度（首期 MVP）
+
+代码已完成，**待本地编译与真机验证**（CMake / 编译 / 安装由用户执行）。
+
+- ✅ 通信助手：TCP 客户端、TCP 服务端、UDP 的连接配置与收发面板；文本 / HEX 显示、累计接收字节、发送、循环发送（间隔可调）、清空。
+- ✅ 调试移动版：FireWater / KeyValue 数据解析、多通道实时波形（自绘 `WaveformItem`）、按键 / 滑动条控件卡片（按住持续发送、命令格式与转义、本地回显通道、数值范围 / 步长 / 浮点发送、控件配置本地 JSON 持久化）。
+- ✅ 设置：深浅模式（Ela 浅色 / 深色配色）、版本信息、清空本地数据。
+- ✅ 图标与个性化资源：仅由 `Windows_App/Resource/MyLogo/WA.ico`、`WAjpg.jpg` 派生（启动图标 5 种密度 PNG + 自适应图标前景，应用内 Logo）。
+- ⏳ 后续计划：实时视频流（摄像头接收 / 发送画面）、实时视觉识别（端侧推理替换桌面 Python）、蓝牙 BLE / USB-OTG 串口等；串口、经典蓝牙 SPP、WebEngine 3D、YOLO 训练 / 数据集制作等桌面专属功能暂不做。
+
+## 目录结构
+
+```text
+Android_App/
+├─ CMakeLists.txt              独立 CMake 工程（project(WA_Mobile)，不改 Windows 顶层构建）
+├─ README.md                   安卓端说明与进度
+├─ resources.qrc               QML 与图标资源清单
+├─ android/
+│  ├─ AndroidManifest.xml      包名 com.ywacode.waplus，网络权限
+│  └─ res/                     自适应图标 / 各密度 mipmap / 颜色 / FileProvider 配置
+├─ resources/icons/            WAjpg.jpg、WA.ico（拷贝自 Windows_App/Resource/MyLogo）
+└─ src/
+   ├─ main.cpp                 入口：创建三个桥接对象并注入 QML 上下文
+   ├─ bridge/
+   │  ├─ Ywa_MobileComm.*      通信桥接（封装 TCP 客户端 / TCP 服务端 / UDP 共享类）
+   │  ├─ Ywa_MobileDebug.*     调试桥接（解析引擎 / 控件模型 / 回显 / JSON 持久化）
+   │  └─ Ywa_MobileSettings.*  设置桥接（深浅模式 / 版本 / 清空本地数据）
+   ├─ items/
+   │  └─ Ywa_MobileWaveformItem.*  QQuickPaintedItem 波形绘制控件
+   └─ qml/
+      ├─ Theme.qml             Ela 浅色 / 深色配色令牌
+      ├─ ElaButton.qml         按 ElaPushButton 风格自绘的按钮
+      ├─ ElaTextField.qml      按 ElaLineEdit 风格自绘的输入框
+      ├─ ElaSwitch.qml         按 ElaToggleButton 风格自绘的开关
+      ├─ Main.qml              主窗口：顶栏 + 底部 Tab（通信 / 调试 / 设置）
+      ├─ CommPage.qml          通信页
+      ├─ DebugPage.qml         调试页（含控件编辑浮层）
+      └─ SettingsPage.qml      设置页
+```
+
+## 数据流与复用边界
+
+- **直接复用（显式列在 `Android_App/CMakeLists.txt`）**：
+  - `Windows_App/Function/Ywa_TcpClientManager.*`
+  - `Windows_App/Function/Ywa_TcpServerManager.*`
+  - `Windows_App/Function/Ywa_UdpManager.*`（经 `Ywa_CameraStreamManager.h` 间接使用 `YwaMedia` 内联函数，需链接 `Qt6::Multimedia`）
+  - `Windows_App/Function/Ywa_DebugDataEngine.*`
+- **行为对齐桌面端**：
+  - 接收显示：字符按 UTF-8 解码、不可见字符转 `\xNN`；HEX 每行 16 字节大写，与 `Ywa_PageCommBase` 一致。
+  - 发送文本：UTF-8 + 追加 `\r\n`；调试命令支持 `\n \r \t` 转义，滑动条支持 `%1` / `%` 实时数值占位符，按键按住按间隔持续发送并回显 1/0，与 `Ywa_DebugWidget` 一致。
+- **通信与调试联动**：`commBridge.dataReceivedRaw` → `debugBridge.feedData`（解析引擎）；`debugBridge.sendRequested` → `commBridge.sendBytes`（当前协议连接）。
+- **未引用桌面专属类**：串口、蓝牙、文件关联、3D 视图、视觉训练脚本、配置目录迁移等。
+
+## 图标资源约定
+
+- 安卓启动图标与自适应图标前景由 `WAjpg.jpg` 生成（`res/mipmap-*/ic_launcher*.png`、`res/mipmap-anydpi-v26/ic_launcher.xml`）。
+- 应用内 Logo / 品牌图使用 `qrc:/icons/WAjpg.jpg`；`WA.ico` 同步保留在资源中作为原始图标来源。不使用其它图片替代。
+
+## 构建步骤（Qt for Android，全部工具链放 D 盘）
+
+本机默认路径（如你的目录不同，请对应修改参数）：
+
+- Qt for Android 套件：`D:/FuckingApp/Qt/6.8.3/android_arm64_v8a`
+- Qt 主机套件（交叉编译辅助）：`D:/FuckingApp/Qt/6.8.3/msvc2022_64`
+- Android SDK：`D:/FuckingApp/Android/Sdk`（NDK：`D:/FuckingApp/Android/Sdk/ndk/26.1.10909125`）
+- JDK：`D:/FuckingApp/Java`；Gradle 缓存：`D:/FuckingApp/Android/gradle-home`
+
+命令行示例（环境变量同样只指向 D 盘）：
+
+```bash
+export JAVA_HOME=D:/FuckingApp/Java
+export ANDROID_SDK_ROOT=D:/FuckingApp/Android/Sdk
+export ANDROID_NDK_ROOT=D:/FuckingApp/Android/Sdk/ndk/26.1.10909125
+export GRADLE_USER_HOME=D:/FuckingApp/Android/gradle-home
+
+D:/FuckingApp/Qt/6.8.3/android_arm64_v8a/bin/qt-cmake \
+  -S Android_App -B Android_App/out/build/android-release -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DQT_ROOT=D:/FuckingApp/Qt/6.8.3/android_arm64_v8a \
+  -DQT_HOST_PATH=D:/FuckingApp/Qt/6.8.3/msvc2022_64
+
+D:/FuckingApp/Qt/6.8.3/android_arm64_v8a/bin/qt-cmake --build Android_App/out/build/android-release
+```
+
+也可以用 Qt Creator 打开 `Android_App/CMakeLists.txt`，选择 Android Qt 6.8.3 (arm64-v8a) 套件构建并部署到真机（需开启开发者选项与 USB 调试）。构建产出（`build/`、`out/`、`android-build*/`、`.gradle/`、`*.apk/.aab` 等）已在根目录 `.gitignore` 中忽略。
+
+## 协作约定
+
+- 推送 GitHub 需等用户明确通知；日常以本地 git 提交记录版本，便于回退。
+- Windows 根 `README.md` 与本 README 同步维护结构、功能与进度。

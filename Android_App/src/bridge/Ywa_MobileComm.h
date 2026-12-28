@@ -1,0 +1,137 @@
+#ifndef YWA_MOBILECOMM_H
+#define YWA_MOBILECOMM_H
+
+#include <QByteArray>
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+
+class Ywa_TcpClientManager;
+class Ywa_TcpServerManager;
+class Ywa_UdpManager;
+
+/**
+ * @brief 安卓端通信桥接类（QML 与共享业务层之间的适配层）
+ * @details 封装 Windows_App/Function 中跨平台的 TCP 客户端 / TCP 服务端 / UDP 管理类，
+ *          以属性 + 信号方式供 QML 使用；收发、HEX 显示、循环发送、累计字节等行为与桌面端
+ *          通信面板保持一致。不依赖任何界面控件。
+ */
+class Ywa_MobileComm : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString protocol READ protocol WRITE setProtocol NOTIFY protocolChanged)
+    Q_PROPERTY(QString host READ host WRITE setHost NOTIFY hostChanged)
+    Q_PROPERTY(int port READ port WRITE setPort NOTIFY portChanged)
+    Q_PROPERTY(int localPort READ localPort WRITE setLocalPort NOTIFY localPortChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(QString stateText READ stateText NOTIFY stateTextChanged)
+    Q_PROPERTY(QString receiveText READ receiveText NOTIFY receiveTextChanged)
+    Q_PROPERTY(bool hexDisplay READ hexDisplay WRITE setHexDisplay NOTIFY hexDisplayChanged)
+    Q_PROPERTY(int receivedBytes READ receivedBytes NOTIFY receivedBytesChanged)
+    Q_PROPERTY(int clientCount READ clientCount NOTIFY clientCountChanged)
+    Q_PROPERTY(bool loopSending READ loopSending NOTIFY loopSendingChanged)
+    Q_PROPERTY(int loopIntervalMs READ loopIntervalMs WRITE setLoopIntervalMs NOTIFY loopIntervalMsChanged)
+
+public:
+    explicit Ywa_MobileComm(QObject* parent = nullptr);
+    ~Ywa_MobileComm() override;
+
+    QString protocol() const { return _protocol; }
+    void setProtocol(const QString& protocol);
+    QString host() const { return _host; }
+    void setHost(const QString& host);
+    int port() const { return _port; }
+    void setPort(int port);
+    int localPort() const { return _localPort; }
+    void setLocalPort(int port);
+    bool connected() const { return _connected; }
+    QString stateText() const { return _stateText; }
+    QString receiveText() const { return _receiveText; }
+    bool hexDisplay() const { return _hexDisplay; }
+    void setHexDisplay(bool hex);
+    int receivedBytes() const { return _receivedBytes; }
+    int clientCount() const { return _clientCount; }
+    bool loopSending() const { return _loopSending; }
+    int loopIntervalMs() const { return _loopIntervalMs; }
+    void setLoopIntervalMs(int ms);
+
+    // 按当前协议连接 / 监听 / 打开 UDP（连接参数来自 host / port / localPort）
+    Q_INVOKABLE void connectDevice();
+    Q_INVOKABLE void disconnectDevice();
+    // 发送文本：appendNewLine 为 true 时追加 "\r\n"（与桌面通信面板一致）
+    Q_INVOKABLE void sendText(const QString& text, bool appendNewLine);
+    // 发送原始字节：调试页按键 / 滑动条命令经由这里发出
+    void sendBytes(const QByteArray& data);
+    Q_INVOKABLE void clearReceive();
+    // 循环发送：按间隔重复发送同一份文本（连接断开时自动停止）
+    Q_INVOKABLE void startLoopSend(const QString& text, bool appendNewLine, int intervalMs);
+    Q_INVOKABLE void stopLoopSend();
+
+Q_SIGNALS:
+    // 收到的原始字节（main.cpp 里接给调试桥接的解析引擎）
+    void dataReceivedRaw(const QByteArray& data);
+    void protocolChanged();
+    void hostChanged();
+    void portChanged();
+    void localPortChanged();
+    void connectedChanged();
+    void stateTextChanged();
+    void receiveTextChanged();
+    void hexDisplayChanged();
+    void receivedBytesChanged();
+    void clientCountChanged();
+    void loopSendingChanged();
+    void loopIntervalMsChanged();
+
+private:
+    // 三种协议各自的连接参数（切换协议时保留，默认值与桌面端一致）
+    struct Endpoint
+    {
+        QString host;
+        int port{8080};
+        int localPort{0};
+    };
+
+    void bindManagerSignals();
+    void setConnected(bool connected);
+    void setStateText(const QString& text);
+    void appendReceived(const QByteArray& data);
+    QString formatReceiveData(const QByteArray& data);
+    void rebuildReceiveView();
+    void resetReceiveCache();
+    void onUdpBound();
+
+    QString _protocol{QStringLiteral("tcpClient")};
+    QString _host;
+    int _port{8080};
+    int _localPort{0};
+    bool _connected{false};
+    QString _stateText{QStringLiteral("未连接")};
+    QString _receiveText;
+    bool _hexDisplay{false};
+    int _receivedBytes{0};
+    int _clientCount{0};
+    bool _loopSending{false};
+    int _loopIntervalMs{100};
+    QString _loopText;
+    bool _loopAppendNewLine{true};
+    QTimer* _loopTimer{nullptr};
+
+    QHash<QString, Endpoint> _endpoints;
+
+    // 接收缓存：与桌面 PageCommBase 一致，切换 HEX / 字符显示时按原顺序重绘
+    QList<QByteArray> _receiveEntries;
+    qsizetype _receiveBufferBytes{0};
+    int _hexColumn{0};
+    static constexpr int kHexBytesPerLine = 16;
+    static constexpr qsizetype kMaxReceiveBufferBytes = 512 * 1024;
+    static constexpr qsizetype kMaxReceiveTextChars = 200 * 1024;
+
+    Ywa_TcpClientManager* _tcpClient{nullptr};
+    Ywa_TcpServerManager* _tcpServer{nullptr};
+    Ywa_UdpManager* _udp{nullptr};
+};
+
+#endif // YWA_MOBILECOMM_H
