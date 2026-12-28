@@ -2,8 +2,11 @@
 #define YWA_MOBILEDEBUG_H
 
 #include <QByteArray>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -77,9 +80,9 @@ public:
     // 修改技能按钮（title / command / releaseCommand / holdRepeat / appendNewLine / intervalMs / posX / posY）
     Q_INVOKABLE void updatePadButton(const QString& id, const QVariantMap& fields);
     Q_INVOKABLE void removePadButton(const QString& id);
-    // 技能按钮：按下发送按住指令并按间隔持续重发，松开停止并发送松开指令
+    // 技能按钮：支持多点触控同时按住多个技能；各自独立按间隔重发，松开各自发送松开指令
     Q_INVOKABLE void padButtonPressed(const QString& id, bool pressed);
-    // 轮盘：x / y 为 -1~1 的归一化坐标（x 向右为正，y 向上为正），拖动时按间隔持续发送当前方向与力度
+    // 轮盘：x / y 为 -1~1 的归一化坐标（x 向右为正，y 向上为正），拖动时立即节流补发并按间隔持续发送当前方向与力度
     Q_INVOKABLE void joystickInput(double x, double y);
     // 轮盘松开：停止持续发送并发送轮盘松开指令
     Q_INVOKABLE void joystickRelease();
@@ -144,7 +147,11 @@ private:
 
     // ---------------- 手柄式调试面板内部辅助 ----------------
     int indexOfPadButton(const QString& id) const;
-    void releaseActivePadButton();
+    void ensurePadTimer(const QString& id);
+    void stopPadTimer(const QString& id);
+    void releaseActivePadButton(const QString& id);
+    void releaseAllPadButtons();
+    QString activePadSequenceText() const; // 当前按住技能序号文本（如 "1+2"，无按住为 "0"，供轮盘 %5 占位符）
     QByteArray encodeJoystickCommand() const;
     void saveGamepad() const;
     bool loadGamepad();
@@ -160,15 +167,16 @@ private:
     QTimer* _buttonTimer{nullptr};
     QString _activeButtonId;
 
-    // 手柄式调试面板状态：轮盘 + 技能按钮各自的持续发送定时器
+    // 手柄式调试面板状态：轮盘定时器 + 多技能并发按住集合与各自独立的持续发送定时器
     JoystickConfig _joystick;
     QList<Control> _padButtons;
-    QTimer* _padTimer{nullptr};
-    QString _activePadButtonId;
+    QHash<QString, QTimer*> _padTimers;
+    QSet<QString> _activePadButtonIds;
     QTimer* _joystickTimer{nullptr};
     bool _joystickActive{false};
     double _joystickX{0.0};
     double _joystickY{0.0};
+    QElapsedTimer _joystickSendClock;
 };
 
 #endif // YWA_MOBILEDEBUG_H

@@ -23,7 +23,6 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
     : QObject(parent)
     , _engine(new Ywa_DebugDataEngine(this))
     , _buttonTimer(new QTimer(this))
-    , _padTimer(new QTimer(this))
     , _joystickTimer(new QTimer(this))
 {
     // 解析引擎 -> 波形帧（把 QVector<double> 转成 QML 可直接使用的 QVariantList）
@@ -54,19 +53,7 @@ Ywa_MobileDebug::Ywa_MobileDebug(QObject* parent)
         Q_EMIT sendRequested(encodeFormatText(control.command, control.appendNewLine));
     });
 
-    // 技能按钮持续发送
-    _padTimer->setTimerType(Qt::PreciseTimer);
-    connect(_padTimer, &QTimer::timeout, this, [this]() {
-        const int index = indexOfPadButton(_activePadButtonId);
-        if (index < 0)
-        {
-            _padTimer->stop();
-            _activePadButtonId.clear();
-            return;
-        }
-        const Control button = _padButtons.at(index);
-        Q_EMIT sendRequested(encodeFormatText(button.command, button.appendNewLine));
-    });
+    // 技能按钮持续发送：改为每个按住技能独立 QTimer（见 ensurePadTimer），支持多技能不同间隔并发
 
     // 轮盘拖动期间按间隔持续发送当前方向 / 力度
     _joystickTimer->setTimerType(Qt::PreciseTimer);
@@ -104,9 +91,12 @@ Ywa_MobileDebug::~Ywa_MobileDebug()
     {
         _buttonTimer->stop();
     }
-    if (_padTimer)
+    for (QTimer* timer : std::as_const(_padTimers))
     {
-        _padTimer->stop();
+        if (timer)
+        {
+            timer->stop();
+        }
     }
     if (_joystickTimer)
     {
@@ -415,14 +405,12 @@ void Ywa_MobileDebug::releaseActiveButton()
 void Ywa_MobileDebug::releaseAllInputs()
 {
     releaseActiveButton();
-    releaseActivePadButton();
+    releaseAllPadButtons();
     joystickRelease();
 
     _buttonTimer->stop();
-    _padTimer->stop();
     _joystickTimer->stop();
     _activeButtonId.clear();
-    _activePadButtonId.clear();
     _joystickActive = false;
 }
 
@@ -872,15 +860,16 @@ void Ywa_MobileDebug::updatePadButton(const QString& id, const QVariantMap& fiel
         button.posY = qBound(0.08, fields.value(QStringLiteral("posY")).toDouble(), 0.92);
     }
 
-    if (_activePadButtonId == id)
+    if (_activePadButtonIds.contains(id))
     {
         if (button.holdRepeat)
         {
-            _padTimer->start(qBound(10, button.intervalMs, 10000));
+            ensurePadTimer(id);
+            _padTimers.value(id)->start(qBound(10, button.intervalMs, 10000));
         }
         else
         {
-            _padTimer->stop();
+            stopPadTimer(id);
         }
     }
     Q_EMIT padButtonsChanged();
@@ -894,40 +883,91 @@ void Ywa_MobileDebug::removePadButton(const QString& id)
     {
         return;
     }
-    if (_activePadButtonId == id)
-    {
-        _padTimer->stop();
-        _activePadButtonId.clear();
-    }
+    _activePadButtonIds.remove(id);
+    stopPadTimer(id);
     _padButtons.removeAt(index);
     Q_EMIT padButtonsChanged();
     saveGamepad();
 }
 
-void Ywa_MobileDebug::releaseActivePadButton()
+void Ywa_MobileDebug::ensurePadTimer(const QString& id)
 {
-    _padTimer->stop();
-    if (_activePadButtonId.isEmpty())
+    if (_padTimers.contains(id) && _padTimers.value(id) != nullptr)
     {
         return;
     }
-    const QString id = _activePadButtonId;
-    _activePadButtonId.clear();
-    const int index = indexOfPadButton(id);
-    if (index < 0)
+    QTimer* timer = new QTimer(this);
+    timer->setTimerType(Qt::PreciseTimer);
+    connect(timer, &QTimer::timeout, this, [this, id]() {
+        if (!_activePadButtonIds.contains(id))
+        {
+            stopPadTimer(id);
+            return;
+        }
+        const int index = indexOfPadButton(id);
+        if (index < 0)
+        {
+            stopPadTimer(id);
+            return;
+        }
+        const Control button = _padButtons.at(index);
+        if (!button.holdRepeat)
+        {
+            stopPadTimer(id);
+            return;
+        }
+        Q_EMIT sendRequested(encodeFormatText(button.command, button.appendNewLine));
+    });
+    _padTimers.insert(id, timer);
+}
+
+void Ywa_MobileDebug::stopPadTimer(const QString& id)
+{
+    QTimer* timer = _padTimers.value(id, nullptr);
+    if (timer != nullptr)
     {
-        return;
-    }
-    const Control button = _padButtons.at(index);
-    if (!button.releaseCommand.isEmpty())
-    {
-        Q_EMIT sendRequested(encodeFormatText(button.releaseCommand, button.appendNewLine));
+        timer->stop();
     }
 }
 
+void Ywa_MobileDebug::releaseActivePadButton(const QString& id)
+{
+    stopPadTimer(id);
+    if (!_activePadButtonIds.remove(id))
+    {
+        return;
+    }
+    const int index = indexOfPadButton(id);
+    if (index >= 0)
+    {
+        const Control button = _padButtons.at(index);
+        if (!button.releaseCommand.isEmpty())
+        {
+            Q_EMIT sendRequested(encodeFormatText(button.releaseCommand, button.appendNewLine));
+        }
+    }
+    // 若轮盘正在实时发送且模板含 %5，技能状态变化立即同步一帧最新组合数据
+    if (_joystickActive)
+    {
+        Q_EMIT sendRequested(encodeJoystickCommand());
+        _joystickSendClock.restart();
+    }
+}
+
+void Ywa_MobileDebug::releaseAllPadButtons()
+{
+    // 拷贝一份列表再遍历，避免遍历过程中修改集合
+    const QList<QString> activeIds = _activePadButtonIds.values();
+    for (const QString& id : activeIds)
+    {
+        releaseActivePadButton(id);
+    }
+    _activePadButtonIds.clear();
+}
+
 /**
- * @brief 技能按钮按下 / 松开
- * @details 按下立即发送按住指令，holdRepeat 为真时按间隔持续重发；松开发送松开指令（可留空）。
+ * @brief 技能按钮按下 / 松开（支持多点触控多技能同时按住，互不抢占）
+ * @details 按下立即发送按住指令，holdRepeat 为真时各自按间隔持续重发；松开发送松开指令（可留空）。
  *          未处于按住状态的松开事件直接忽略，避免界面重建时误发指令。
  */
 void Ywa_MobileDebug::padButtonPressed(const QString& id, bool pressed)
@@ -940,30 +980,29 @@ void Ywa_MobileDebug::padButtonPressed(const QString& id, bool pressed)
     const Control button = _padButtons.at(index);
     if (pressed)
     {
-        if (!_activePadButtonId.isEmpty())
+        if (_activePadButtonIds.contains(id))
         {
-            if (_activePadButtonId == id)
-            {
-                return;
-            }
-            releaseActivePadButton();
+            return;
         }
         Q_EMIT sendRequested(encodeFormatText(button.command, button.appendNewLine));
-        _activePadButtonId = id;
+        _activePadButtonIds.insert(id);
         if (button.holdRepeat)
         {
-            _padTimer->start(qBound(10, button.intervalMs, 10000));
+            ensurePadTimer(id);
+            _padTimers.value(id)->start(qBound(10, button.intervalMs, 10000));
+        }
+        if (_joystickActive)
+        {
+            Q_EMIT sendRequested(encodeJoystickCommand());
+            _joystickSendClock.restart();
         }
         return;
     }
-    if (_activePadButtonId == id)
-    {
-        releaseActivePadButton();
-    }
+    releaseActivePadButton(id);
 }
 
 /**
- * @brief 轮盘拖动输入：记录归一化坐标；首次按下立即发送一次，之后由定时器按间隔持续发送
+ * @brief 轮盘拖动输入：记录归一化坐标；按下与拖动变化时即时发送（25ms 节流），并由定时器按间隔持续发送
  */
 void Ywa_MobileDebug::joystickInput(double x, double y)
 {
@@ -982,7 +1021,16 @@ void Ywa_MobileDebug::joystickInput(double x, double y)
     {
         _joystickActive = true;
         Q_EMIT sendRequested(encodeJoystickCommand());
+        _joystickSendClock.restart();
         _joystickTimer->start(qBound(10, _joystick.intervalMs, 10000));
+        return;
+    }
+
+    // 手指持续拖动时实时补发最新坐标（最多每 25ms 一帧），保证接收端拿到平滑实时遥杆数据
+    if (!_joystickSendClock.isValid() || _joystickSendClock.elapsed() >= 25)
+    {
+        Q_EMIT sendRequested(encodeJoystickCommand());
+        _joystickSendClock.restart();
     }
 }
 
@@ -1000,11 +1048,31 @@ void Ywa_MobileDebug::joystickRelease()
     {
         Q_EMIT sendRequested(encodeFormatText(_joystick.releaseCommand, _joystick.appendNewLine));
     }
+    // 松开后若仍有技能按住且模板含 %5，立即同步一帧回零遥杆 + 当前技能状态
+    if (!_activePadButtonIds.isEmpty())
+    {
+        Q_EMIT sendRequested(encodeJoystickCommand());
+        _joystickSendClock.restart();
+    }
+}
+
+QString Ywa_MobileDebug::activePadSequenceText() const
+{
+    QStringList numbers;
+    for (int i = 0; i < _padButtons.size(); ++i)
+    {
+        if (_activePadButtonIds.contains(_padButtons.at(i).id))
+        {
+            numbers.append(QString::number(i + 1));
+        }
+    }
+    return numbers.isEmpty() ? QStringLiteral("0") : numbers.join(QStringLiteral("+"));
 }
 
 /**
- * @brief 生成轮盘指令文本：替换 %1 角度 / %2 力度 / %3 横向 X / %4 纵向 Y
+ * @brief 生成轮盘指令文本：替换 %1 角度 / %2 力度 / %3 横向 X / %4 纵向 Y / %5 按住技能序号
  * @details 角度 0° 指向右侧、逆时针增大；力度 0~100；X / Y 为 -100~100（向上为正）；
+ *          %5 为当前按住技能的槽位序号（多个如 "1+2"，无按住为 "0"）；
  *          摇杆中心 8% 死区内视为 0。
  */
 QByteArray Ywa_MobileDebug::encodeJoystickCommand() const
@@ -1037,13 +1105,13 @@ QByteArray Ywa_MobileDebug::encodeJoystickCommand() const
     text.replace(QStringLiteral("%2"), QString::number(strength));
     text.replace(QStringLiteral("%3"), QString::number(xInt));
     text.replace(QStringLiteral("%4"), QString::number(yInt));
+    text.replace(QStringLiteral("%5"), activePadSequenceText());
     return encodeFormatText(text, _joystick.appendNewLine);
 }
 
 void Ywa_MobileDebug::resetGamepad()
 {
-    _padTimer->stop();
-    _activePadButtonId.clear();
+    releaseAllPadButtons();
     _joystickTimer->stop();
     _joystickActive = false;
     _joystickX = 0.0;

@@ -247,6 +247,7 @@ Item {
                     readonly property real btnSize: pad.fullscreenMode
                         ? Math.min(canvas.height * 0.22, 86) : 68
                     readonly property bool dragging: skillMouse.pressed && pad.editMode
+                    readonly property bool pressedNow: skillMouse.pressed || skillTouch.active
                     property bool dragMoved: false
                     property real dragStartX: 0
                     property real dragStartY: 0
@@ -257,9 +258,9 @@ Item {
                     height: btnSize
                     x: Math.round(modelData.posX * padArea.width - btnSize / 2)
                     y: Math.round(modelData.posY * padArea.height - btnSize / 2)
-                    z: skillMouse.pressed && !pad.editMode ? 8 : 2
+                    z: skill.pressedNow && !pad.editMode ? 8 : 2
 
-                    scale: skillMouse.pressed ? (pad.editMode ? 1.04 : 0.92) : 1.0
+                    scale: skill.pressedNow ? (pad.editMode ? 1.04 : 0.92) : 1.0
                     Behavior on scale { NumberAnimation { duration: 80 } }
 
                     Rectangle {
@@ -267,11 +268,11 @@ Item {
                         radius: width / 2
                         color: pad.editMode
                             ? "#12FFFFFF"
-                            : (skillMouse.pressed ? "#2563EB" : "#1E293B")
+                            : (skill.pressedNow ? "#2563EB" : "#1E293B")
                         border.width: pad.editMode ? 2 : 1.5
                         border.color: pad.editMode
                             ? "#FBBF24"
-                            : (skillMouse.pressed ? "#93C5FD" : "#55FFFFFF")
+                            : (skill.pressedNow ? "#93C5FD" : "#55FFFFFF")
                         Behavior on color { ColorAnimation { duration: 90 } }
                         Behavior on border.color { ColorAnimation { duration: 90 } }
 
@@ -315,24 +316,19 @@ Item {
                         }
                     }
 
+                    // 编辑模式专用：拖动位置 / 点击弹出编辑（与非编辑多指触控分离，避免抢鼠标抓取）
                     MouseArea {
                         id: skillMouse
                         anchors.fill: parent
+                        enabled: pad.editMode
                         preventStealing: true
 
                         onPressed: function(mouse) {
-                            if (pad.editMode)
-                            {
-                                skill.dragStartX = mouse.x
-                                skill.dragStartY = mouse.y
-                                skill.dragOriginX = skill.x
-                                skill.dragOriginY = skill.y
-                                skill.dragMoved = false
-                            }
-                            else
-                            {
-                                debugBridge.padButtonPressed(modelData.id, true)
-                            }
+                            skill.dragStartX = mouse.x
+                            skill.dragStartY = mouse.y
+                            skill.dragOriginX = skill.x
+                            skill.dragOriginY = skill.y
+                            skill.dragMoved = false
                         }
                         onPositionChanged: function(mouse) {
                             if (!pad.editMode || !skillMouse.pressed)
@@ -345,30 +341,64 @@ Item {
                             skill.y = Math.max(6, Math.min(padArea.height - skill.height - 6, skill.dragOriginY + dy))
                         }
                         onReleased: function(mouse) {
-                            if (pad.editMode)
+                            if (!pad.editMode)
+                                return
+                            if (skill.dragMoved)
                             {
-                                if (skill.dragMoved)
-                                {
-                                    const id = modelData.id
-                                    const px = (skill.x + skill.width / 2) / Math.max(1, padArea.width)
-                                    const py = (skill.y + skill.height / 2) / Math.max(1, padArea.height)
-                                    Qt.callLater(function() {
-                                        debugBridge.updatePadButton(id, { "posX": px, "posY": py })
-                                    })
-                                }
-                                else
-                                {
-                                    pad.openPadEdit(modelData)
-                                }
+                                const id = modelData.id
+                                const px = (skill.x + skill.width / 2) / Math.max(1, padArea.width)
+                                const py = (skill.y + skill.height / 2) / Math.max(1, padArea.height)
+                                Qt.callLater(function() {
+                                    debugBridge.updatePadButton(id, { "posX": px, "posY": py })
+                                })
                             }
                             else
                             {
+                                pad.openPadEdit(modelData)
+                            }
+                        }
+                    }
+
+                    // 非编辑模式：多点触控按钮，独占跟踪本按钮的一根手指，不干扰轮盘和其他技能按钮
+                    MultiPointTouchArea {
+                        id: skillTouch
+                        anchors.fill: parent
+                        enabled: !pad.editMode
+                        minimumTouchPoints: 1
+                        maximumTouchPoints: 1
+                        mouseEnabled: false
+                        property int pointId: -1
+                        property bool active: pointId !== -1
+
+                        function releaseIfMine(points) {
+                            for (var i = 0; i < points.length; ++i) {
+                                if (points[i].pointId === pointId) {
+                                    pointId = -1
+                                    debugBridge.padButtonPressed(modelData.id, false)
+                                    return
+                                }
+                            }
+                        }
+
+                        onPressed: function(points) {
+                            if (pointId !== -1 || points.length === 0)
+                                return
+                            pointId = points[0].pointId
+                            debugBridge.padButtonPressed(modelData.id, true)
+                        }
+                        onReleased: function(points) { releaseIfMine(points) }
+                        onCanceled: function(points) { releaseIfMine(points) }
+                        onEnabledChanged: {
+                            if (!enabled && pointId !== -1) {
+                                pointId = -1
                                 debugBridge.padButtonPressed(modelData.id, false)
                             }
                         }
-                        onCanceled: {
-                            if (!pad.editMode)
+                        onVisibleChanged: {
+                            if (!visible && pointId !== -1) {
+                                pointId = -1
                                 debugBridge.padButtonPressed(modelData.id, false)
+                            }
                         }
                     }
                 }
@@ -423,6 +453,37 @@ Item {
             Behavior on knobY {
                 enabled: !joystick.dragging
                 NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            }
+
+            function updateFromPos(mx, my) {
+                const cx = joystick.width / 2
+                const cy = joystick.height / 2
+                let nx = (mx - cx) / joystick.maxOffset
+                let ny = (cy - my) / joystick.maxOffset
+                const mag = Math.sqrt(nx * nx + ny * ny)
+                if (mag > 1)
+                {
+                    nx /= mag
+                    ny /= mag
+                }
+                joystick.knobX = nx
+                joystick.knobY = ny
+                let angle = Math.round(Math.atan2(ny, nx) * 180 / Math.PI)
+                if (angle < 0)
+                    angle += 360
+                const strength = Math.round(Math.min(1, mag) * 100)
+                pad.stickHint = "角度 " + angle + "° · 力度 " + strength + "%"
+                debugBridge.joystickInput(nx, ny)
+            }
+
+            function releaseStick() {
+                if (!joystick.dragging)
+                    return
+                joystick.dragging = false
+                joystick.knobX = 0
+                joystick.knobY = 0
+                pad.stickHint = "拖动轮盘控制方向 · 角度 0° = 向右"
+                debugBridge.joystickRelease()
             }
 
             Rectangle {
@@ -480,57 +541,63 @@ Item {
                 z: 2
             }
 
+            // 非编辑模式：多点触控轮盘，独占跟踪摇杆手指（最大 1 点），其他手指可同时点技能按钮
+            MultiPointTouchArea {
+                id: joyTouch
+                anchors.fill: parent
+                enabled: !pad.editMode
+                minimumTouchPoints: 1
+                maximumTouchPoints: 1
+                mouseEnabled: false
+                property int pointId: -1
+
+                onPressed: function(points) {
+                    if (pointId !== -1 || points.length === 0)
+                        return
+                    pointId = points[0].pointId
+                    joystick.dragging = true
+                    joystick.updateFromPos(points[0].x, points[0].y)
+                }
+                onUpdated: function(points) {
+                    for (var i = 0; i < points.length; ++i) {
+                        if (points[i].pointId === pointId) {
+                            joystick.updateFromPos(points[i].x, points[i].y)
+                            return
+                        }
+                    }
+                }
+                function releaseIfMine(points) {
+                    for (var i = 0; i < points.length; ++i) {
+                        if (points[i].pointId === pointId) {
+                            pointId = -1
+                            joystick.releaseStick()
+                            return
+                        }
+                    }
+                }
+                onReleased: function(points) { releaseIfMine(points) }
+                onCanceled: function(points) { releaseIfMine(points) }
+                onEnabledChanged: {
+                    if (!enabled && pointId !== -1) {
+                        pointId = -1
+                        joystick.releaseStick()
+                    }
+                }
+                onVisibleChanged: {
+                    if (!visible && pointId !== -1) {
+                        pointId = -1
+                        joystick.releaseStick()
+                    }
+                }
+            }
+
+            // 编辑模式专用：点击轮盘弹出轮盘指令编辑
             MouseArea {
                 id: joyMouse
                 anchors.fill: parent
+                enabled: pad.editMode
                 preventStealing: true
-
-                function updateFromMouse(mx, my) {
-                    const cx = joystick.width / 2
-                    const cy = joystick.height / 2
-                    let nx = (mx - cx) / joystick.maxOffset
-                    let ny = (cy - my) / joystick.maxOffset
-                    const mag = Math.sqrt(nx * nx + ny * ny)
-                    if (mag > 1)
-                    {
-                        nx /= mag
-                        ny /= mag
-                    }
-                    joystick.knobX = nx
-                    joystick.knobY = ny
-                    let angle = Math.round(Math.atan2(ny, nx) * 180 / Math.PI)
-                    if (angle < 0)
-                        angle += 360
-                    const strength = Math.round(Math.min(1, mag) * 100)
-                    pad.stickHint = "角度 " + angle + "° · 力度 " + strength + "%"
-                    debugBridge.joystickInput(nx, ny)
-                }
-
-                function releaseStick() {
-                    if (!joystick.dragging)
-                        return
-                    joystick.dragging = false
-                    joystick.knobX = 0
-                    joystick.knobY = 0
-                    pad.stickHint = "拖动轮盘控制方向 · 角度 0° = 向右"
-                    debugBridge.joystickRelease()
-                }
-
-                onPressed: function(mouse) {
-                    if (pad.editMode)
-                    {
-                        pad.openJoystickEdit()
-                        return
-                    }
-                    joystick.dragging = true
-                    updateFromMouse(mouse.x, mouse.y)
-                }
-                onPositionChanged: function(mouse) {
-                    if (joystick.dragging && !pad.editMode)
-                        updateFromMouse(mouse.x, mouse.y)
-                }
-                onReleased: releaseStick()
-                onCanceled: releaseStick()
+                onPressed: pad.openJoystickEdit()
             }
         }
     }
@@ -548,7 +615,7 @@ Item {
 
         Text {
             Layout.fillWidth: true
-            text: "按住拖动轮盘时按间隔持续发送轮盘指令，松开发送松开指令。\n占位符：%1 角度（0°=向右，逆时针增大）· %2 力度（0~100）· %3 横向 X（-100~100）· %4 纵向 Y（-100~100，向上为正）"
+            text: "支持边推轮盘边按技能（多指互不干扰）：按住时按间隔持续发送轮盘实时数据，拖动时即时补发，松开发送松开指令。\n占位符：%1 角度（0°=右，逆时针）· %2 力度（0~100）· %3 横向X · %4 纵向Y（向上正）· %5 当前按住技能序号（如 1+2，无按住为 0）\n组合帧技巧：模板设为 %1,%2,%5 可让接收端在同一帧同时收到遥杆与按住技能状态。"
             color: pad.theme.textSecondary
             font.pixelSize: 12
             wrapMode: Text.Wrap
@@ -674,7 +741,7 @@ Item {
 
         Text {
             Layout.fillWidth: true
-            text: "按住指令（按住时持续发送，支持 \\n \\r \\t 转义）"
+            text: "按住指令（可与轮盘及其他技能多指同时按住重发，支持 \\n \\r \\t 转义）"
             color: pad.theme.textSecondary
             font.pixelSize: 12
             wrapMode: Text.Wrap
