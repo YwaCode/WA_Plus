@@ -41,7 +41,7 @@ WA+ 是一款基于 **Qt 6.8.3（C++ / Widgets）** 与 **ElaWidgetTools** 组�
 WA+/
 ├─ CMakeLists.txt              顶层 CMake 配置
 ├─ Lcoalsource/                ElaWidgetTools 组件库（本地源码）
-├─ application_code/
+├─ Windows_App/
 │  ├─ main.cpp                 程序入口
 │  ├─ mainwindow.h/.cpp        主窗口与导航结构
 │  ├─ Function/                业务与数据层（配置、通信、视觉、调试引擎、加密、文件关联等）
