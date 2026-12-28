@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 # 顶层工程：统一管理 Lcoalsource（动态库）与 application_code（可执行程序）
-project(Ywa_app VERSION 0.1.0 LANGUAGES CXX)
+project(WA+ VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,13 +64,17 @@ add_subdirectory(application_code) # 生成主程序 exe（输出到 bin）
 
 # ---------------------------------------------------------------- WebEngine 兜底
 # 防止 application_code/CMakeLists.txt 中的 WebEngine 配置被覆盖丢失，这里检测并补齐
-if(TARGET Ywaapp1)
+set(_ywa_app_target "")
+if(TARGET "WA+")
+    set(_ywa_app_target "WA+")
+endif()
+if(_ywa_app_target)
     if(TARGET Qt6::WebEngineWidgets)
-        get_target_property(_ywa_link_libs Ywaapp1 LINK_LIBRARIES)
+        get_target_property(_ywa_link_libs ${_ywa_app_target} LINK_LIBRARIES)
         if(NOT "Qt6::WebEngineWidgets" IN_LIST _ywa_link_libs)
-            target_link_libraries(Ywaapp1 PUBLIC Qt6::WebEngineWidgets)
-            target_compile_definitions(Ywaapp1 PRIVATE YWA_HAS_WEBENGINE=1)
-            message(STATUS "已为 Ywaapp1 自动补齐 Qt WebEngine 链接（YWA_HAS_WEBENGINE=1）")
+            target_link_libraries(${_ywa_app_target} PUBLIC Qt6::WebEngineWidgets)
+            target_compile_definitions(${_ywa_app_target} PRIVATE YWA_HAS_WEBENGINE=1)
+            message(STATUS "已为 ${_ywa_app_target} 自动补齐 Qt WebEngine 链接（YWA_HAS_WEBENGINE=1）")
         endif()
     else()
         message(STATUS "未找到 Qt6::WebEngineWidgets：请确认 Qt 6.8.3 已安装 Qt WebEngine 及其依赖 Qt WebChannel、Qt Positioning")
