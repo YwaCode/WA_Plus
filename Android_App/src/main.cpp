@@ -33,6 +33,13 @@ int main(int argc, char* argv[])
     // 通信接收数据 -> 调试解析引擎；调试控件命令 -> 通信连接发送
     QObject::connect(&comm, &Ywa_MobileComm::dataReceivedRaw, &debug, &Ywa_MobileDebug::feedData);
     QObject::connect(&debug, &Ywa_MobileDebug::sendRequested, &comm, &Ywa_MobileComm::sendBytes);
+    // 连接断开 / 切换协议时立即释放所有按住的调试控件，防止重发定时器残留到下一次连接
+    QObject::connect(&comm, &Ywa_MobileComm::connectedChanged, &debug, [&comm, &debug]() {
+        if (!comm.connected())
+        {
+            debug.releaseAllInputs();
+        }
+    });
 
     // 设置页「清空本地数据」：清理接收缓存、调试控件与波形绑定、本地账号与头像
     QObject::connect(&settings, &Ywa_MobileSettings::clearRequested, &comm, [&comm]() {

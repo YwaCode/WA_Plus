@@ -24,7 +24,7 @@ Ywa_MobileComm::Ywa_MobileComm(QObject* parent)
     // 默认连接参数：本机当前 IP + 8080 端口（与桌面端习惯一致，UDP 远程 / 本地端口也默认 8080）
     _deviceIp = localIpAddress();
     _endpoints.insert(QStringLiteral("tcpClient"), Endpoint{_deviceIp, 8080, 0});
-    _endpoints.insert(QStringLiteral("tcpServer"), Endpoint{_deviceIp, 8080, 0});
+    _endpoints.insert(QStringLiteral("tcpServer"), Endpoint{QStringLiteral("0.0.0.0"), 8080, 0});
     _endpoints.insert(QStringLiteral("udp"), Endpoint{_deviceIp, 8080, 8080});
     _endpoints.insert(QStringLiteral("bluetooth"), Endpoint{QString(), 0, 0});
     const Endpoint initial = _endpoints.value(_protocol);
@@ -179,9 +179,9 @@ void Ywa_MobileComm::bindManagerSignals()
         {
             return;
         }
-        const QString address = _host.isEmpty() ? QStringLiteral("0.0.0.0") : _host;
         setConnected(true);
-        setStateText(QStringLiteral("监听中 %1:%2").arg(address).arg(_port));
+        setStateText(_clientCount > 0 ? QStringLiteral("%1 个客户端已接入").arg(_clientCount)
+                                      : QStringLiteral("监听端口 %1 · 等待客户端").arg(_port));
     });
     connect(_tcpServer, &Ywa_TcpServerManager::listenFailed, this, [this](const QString& message) {
         if (_protocol != QLatin1String("tcpServer"))
@@ -202,6 +202,12 @@ void Ywa_MobileComm::bindManagerSignals()
         }
         _clientCount = count;
         Q_EMIT clientCountChanged();
+        Q_EMIT canSendChanged();
+        if (_connected)
+        {
+            setStateText(count > 0 ? QStringLiteral("%1 个客户端已接入").arg(count)
+                                   : QStringLiteral("监听端口 %1 · 等待客户端").arg(_port));
+        }
     });
     connect(_tcpServer, &Ywa_TcpServerManager::stopped, this, [this]() {
         if (_protocol != QLatin1String("tcpServer"))
@@ -276,6 +282,7 @@ void Ywa_MobileComm::setProtocol(const QString& protocol)
     _port = target.port;
     _localPort = target.localPort;
     Q_EMIT protocolChanged();
+    Q_EMIT canSendChanged();
     Q_EMIT hostChanged();
     Q_EMIT portChanged();
     Q_EMIT localPortChanged();
@@ -352,6 +359,7 @@ void Ywa_MobileComm::setConnected(bool connected)
     }
     _connected = connected;
     Q_EMIT connectedChanged();
+    Q_EMIT canSendChanged();
 }
 
 void Ywa_MobileComm::setStateText(const QString& text)
@@ -455,6 +463,7 @@ void Ywa_MobileComm::disconnectDevice()
     {
         _clientCount = 0;
         Q_EMIT clientCountChanged();
+        Q_EMIT canSendChanged();
     }
     setStateText(QStringLiteral("未连接"));
 }

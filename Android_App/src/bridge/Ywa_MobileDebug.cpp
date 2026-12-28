@@ -412,6 +412,20 @@ void Ywa_MobileDebug::releaseActiveButton()
     }
 }
 
+void Ywa_MobileDebug::releaseAllInputs()
+{
+    releaseActiveButton();
+    releaseActivePadButton();
+    joystickRelease();
+
+    _buttonTimer->stop();
+    _padTimer->stop();
+    _joystickTimer->stop();
+    _activeButtonId.clear();
+    _activePadButtonId.clear();
+    _joystickActive = false;
+}
+
 /**
  * @brief 按键按下 / 松开
  * @details 按下：回显 1 -> 立即发送按下指令 -> holdRepeat 为真时按间隔持续发送；

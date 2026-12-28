@@ -14,6 +14,20 @@ Rectangle {
     property QtObject theme
     property bool expanded: false
 
+    // 输入框内容立即写回桥接层：避免移动端按钮不抢占焦点导致 editingFinished 未触发
+    function commitFields() {
+        if (commBridge.protocol !== "bluetooth")
+            commBridge.host = hostField.text
+        var p = parseInt(portField.text)
+        if (!isNaN(p))
+            commBridge.port = p
+        if (commBridge.protocol === "udp") {
+            var lp = parseInt(localPortField.text)
+            if (!isNaN(lp) && lp > 0)
+                commBridge.localPort = lp
+        }
+    }
+
     Layout.fillWidth: true
     Layout.leftMargin: 12
     Layout.rightMargin: 12
@@ -53,8 +67,10 @@ Rectangle {
                     selected: commBridge.protocol === modelData.key
                     accent: true
                     onClicked: {
-                        if (commBridge.protocol !== modelData.key)
+                        if (commBridge.protocol !== modelData.key) {
+                            panel.commitFields()
                             commBridge.protocol = modelData.key
+                        }
                     }
                 }
             }
@@ -69,12 +85,12 @@ Rectangle {
                 Layout.preferredWidth: 8
                 Layout.preferredHeight: 8
                 radius: 4
-                color: commBridge.connected ? panel.theme.success : panel.theme.textCategory
+                color: commBridge.canSend ? panel.theme.success
+                    : (commBridge.connected ? "#F59E0B" : panel.theme.textCategory)
             }
             Text {
                 Layout.fillWidth: true
-                text: commBridge.stateText + (commBridge.protocol === "tcpServer"
-                    ? "  ·  " + commBridge.clientCount + " 个客户端" : "")
+                text: commBridge.stateText
                 color: panel.theme.textSecondary
                 font.pixelSize: 12
                 elide: Text.ElideRight
@@ -84,7 +100,10 @@ Rectangle {
                 compact: true
                 text: panel.expanded ? "收起" : "参数"
                 selected: panel.expanded
-                onClicked: panel.expanded = !panel.expanded
+                onClicked: {
+                    panel.commitFields()
+                    panel.expanded = !panel.expanded
+                }
             }
             ElaButton {
                 theme: panel.theme
@@ -98,6 +117,7 @@ Rectangle {
                         : commBridge.protocol === "udp" ? "打开 UDP"
                         : commBridge.protocol === "bluetooth" ? "连接蓝牙" : "连接")
                 onClicked: {
+                    panel.commitFields()
                     if (commBridge.connected)
                         commBridge.disconnectDevice()
                     else
@@ -152,6 +172,7 @@ Rectangle {
                             font.pixelSize: 12
                         }
                         ElaTextField {
+                            id: hostField
                             Layout.fillWidth: true
                             theme: panel.theme
                             text: commBridge.host
@@ -173,6 +194,7 @@ Rectangle {
                             font.pixelSize: 12
                         }
                         ElaTextField {
+                            id: portField
                             Layout.fillWidth: true
                             theme: panel.theme
                             text: commBridge.port
@@ -198,6 +220,7 @@ Rectangle {
                             font.pixelSize: 12
                         }
                         ElaTextField {
+                            id: localPortField
                             Layout.fillWidth: true
                             theme: panel.theme
                             text: commBridge.localPort
@@ -244,6 +267,31 @@ Rectangle {
                         text: commBridge.bluetoothScanning ? "搜索中…" : "搜索设备"
                         enabled: !commBridge.bluetoothScanning
                         onClicked: commBridge.scanBluetoothDevices()
+                    }
+                }
+
+                // 手动输入蓝牙地址连接（用于搜索不到的 SPP 模块或指定地址重连）
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    ElaTextField {
+                        id: manualBtField
+                        Layout.fillWidth: true
+                        theme: panel.theme
+                        placeholderText: "手动输入 MAC，如 00:11:22:33:44:55"
+                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhUppercaseOnly
+                    }
+                    ElaButton {
+                        theme: panel.theme
+                        primary: false
+                        small: true
+                        text: "地址连接"
+                        onClicked: {
+                            var addr = manualBtField.text.trim()
+                            if (addr.length > 0)
+                                commBridge.connectBluetoothDevice(addr, "")
+                        }
                     }
                 }
 

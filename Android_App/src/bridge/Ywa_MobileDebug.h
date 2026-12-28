@@ -62,6 +62,8 @@ public:
 
     // 按键：按下 / 松开（按下立即发送按下指令并按需持续发送；松开停止持续发送并发送松开指令）
     Q_INVOKABLE void buttonPressed(const QString& id, bool pressed);
+    // 释放所有按住的固定按键 / 技能按钮 / 轮盘并停止重发定时器（断连、退出全屏手柄时调用）
+    Q_INVOKABLE void releaseAllInputs();
     // 滑动条：normalized 为 0~100 比例，按范围 / 步长量化后发送并回显
     Q_INVOKABLE void sliderChanged(const QString& id, double normalized);
     // 直接发送一段命令文本（支持与桌面一致的 \n \r \t 转义）

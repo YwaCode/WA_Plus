@@ -16,7 +16,11 @@ Item {
     anchors.fill: parent
     z: 60
 
-    property real sheetHeight: Math.min(root.height * 0.86, contentColumn.implicitHeight + 112)
+    // 顶部安全区：键盘弹起导致窗口压缩时，抽屉顶栏不伸进状态栏
+    readonly property real topSafe: (typeof systemBridge !== "undefined" && systemBridge)
+        ? Math.max(0, systemBridge.statusBarHeight) : 0
+    property real sheetHeight: Math.max(180,
+        Math.min(root.height * 0.86, root.height - topSafe - 16, contentColumn.implicitHeight + 112))
 
     Rectangle {
         anchors.fill: parent
@@ -31,7 +35,7 @@ Item {
         id: sheet
         width: parent.width
         height: root.sheetHeight
-        y: root.visible ? (root.height - height) : root.height
+        y: root.visible ? Math.max(root.topSafe + 6, root.height - height) : root.height
         radius: root.theme.radiusSheet
         color: root.theme.cardBase
         border.width: 1

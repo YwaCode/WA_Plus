@@ -30,6 +30,8 @@ class Ywa_MobileComm : public QObject
     Q_PROPERTY(int port READ port WRITE setPort NOTIFY portChanged)
     Q_PROPERTY(int localPort READ localPort WRITE setLocalPort NOTIFY localPortChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    // 实际可向对端发出数据（TCP 服务端必须已有客户端接入，避免监听 0 客户端时误判已可收发）
+    Q_PROPERTY(bool canSend READ canSend NOTIFY canSendChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateTextChanged)
     Q_PROPERTY(QString receiveText READ receiveText NOTIFY receiveTextChanged)
     Q_PROPERTY(bool hexDisplay READ hexDisplay WRITE setHexDisplay NOTIFY hexDisplayChanged)
@@ -54,6 +56,7 @@ public:
     int localPort() const { return _localPort; }
     void setLocalPort(int port);
     bool connected() const { return _connected; }
+    bool canSend() const { return _connected && (_protocol != QLatin1String("tcpServer") || _clientCount > 0); }
     QString stateText() const { return _stateText; }
     QString receiveText() const { return _receiveText; }
     bool hexDisplay() const { return _hexDisplay; }
@@ -97,6 +100,7 @@ Q_SIGNALS:
     void portChanged();
     void localPortChanged();
     void connectedChanged();
+    void canSendChanged();
     void stateTextChanged();
     void receiveTextChanged();
     void hexDisplayChanged();

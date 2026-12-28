@@ -35,6 +35,8 @@ ApplicationWindow {
     }
 
     function closeGamepad() {
+        // 退出手柄前先释放仍按住的轮盘 / 技能，避免全屏关闭后后台继续定时发送
+        debugBridge.releaseAllInputs()
         window.gamepadVisible = false
         systemBridge.exitGamepadMode()
     }

@@ -75,6 +75,20 @@ Item {
     }
 
     function applyEdit() {
+        // 直接读取输入框当前文本，避免未触发 editingFinished 时丢失间隔 / 范围 / 步长修改
+        var iv = parseInt(intervalField.text)
+        editSheet.editIntervalMs = (iv >= 10 && iv <= 10000) ? iv : editSheet.editIntervalMs
+        var mn = parseInt(minField.text)
+        if (!isNaN(mn))
+            editSheet.editMin = mn
+        var mx = parseInt(maxField.text)
+        if (!isNaN(mx))
+            editSheet.editMax = mx
+        var st = parseFloat(stepField.text)
+        editSheet.editStep = (st > 0) ? st : editSheet.editStep
+        if (editSheet.editMin === editSheet.editMax)
+            editSheet.editMax = editSheet.editMin + 1
+
         if (editSheet.editTitle.trim().length === 0)
         {
             editSheet.errorText = "控件名称不能为空"
@@ -981,6 +995,7 @@ Item {
                 font.pixelSize: 12
             }
             ElaTextField {
+                id: intervalField
                 Layout.fillWidth: true
                 theme: page.theme
                 text: editSheet.editIntervalMs
@@ -1053,6 +1068,7 @@ Item {
                     font.pixelSize: 12
                 }
                 ElaTextField {
+                    id: minField
                     Layout.fillWidth: true
                     theme: page.theme
                     text: editSheet.editMin
@@ -1070,6 +1086,7 @@ Item {
                     font.pixelSize: 12
                 }
                 ElaTextField {
+                    id: maxField
                     Layout.fillWidth: true
                     theme: page.theme
                     text: editSheet.editMax
@@ -1087,6 +1104,7 @@ Item {
                     font.pixelSize: 12
                 }
                 ElaTextField {
+                    id: stepField
                     Layout.fillWidth: true
                     theme: page.theme
                     text: editSheet.editStep

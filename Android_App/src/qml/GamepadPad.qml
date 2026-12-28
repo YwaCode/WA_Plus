@@ -36,6 +36,9 @@ Item {
     }
 
     function applyJoystickEdit() {
+        joystickIntervalField.text = joystickIntervalField.text.trim()
+        var intervalMs = parseInt(joystickIntervalField.text)
+        joystickSheet.editIntervalMs = (intervalMs >= 10 && intervalMs <= 10000) ? intervalMs : joystickSheet.editIntervalMs
         debugBridge.updateJoystick({
             command: joystickSheet.editCommand,
             releaseCommand: joystickSheet.editReleaseCommand,
@@ -63,6 +66,8 @@ Item {
             padEditSheet.errorText = "技能名称不能为空"
             return
         }
+        var padInterval = parseInt(padIntervalField.text)
+        padEditSheet.editIntervalMs = (padInterval >= 10 && padInterval <= 10000) ? padInterval : padEditSheet.editIntervalMs
         debugBridge.updatePadButton(padEditSheet.buttonId, {
             title: padEditSheet.editTitle.trim(),
             command: padEditSheet.editCommand,
@@ -158,6 +163,40 @@ Item {
                 label: "返回"
                 onClicked: pad.requestExit()
             }
+            // 当前通信链路状态：绿色=可直接发送，琥珀色=已监听/等待客户端，灰色=未连接
+            Rectangle {
+                implicitWidth: padStatusRow.implicitWidth + 24
+                implicitHeight: 30
+                radius: 15
+                color: "#1AFFFFFF"
+                border.width: 1
+                border.color: commBridge.canSend ? "#5522C55E" : (commBridge.connected ? "#55F59E0B" : "#38FFFFFF")
+
+                Row {
+                    id: padStatusRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: commBridge.canSend ? "#22C55E" : (commBridge.connected ? "#F59E0B" : "#94A3B8")
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: !commBridge.connected ? "未连接"
+                            : commBridge.protocol === "tcpServer"
+                                ? (commBridge.clientCount > 0 ? "TCP服务端 · 已接入" : "TCP服务端 · 等客户端")
+                            : commBridge.protocol === "tcpClient" ? "TCP客户端 · 已连接"
+                            : commBridge.protocol === "udp" ? "UDP · 已打开" : "蓝牙 · 已连接"
+                        color: "#E2E8F0"
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                    }
+                }
+            }
             Text {
                 Layout.fillWidth: true
                 text: pad.editMode
@@ -181,7 +220,11 @@ Item {
             PadPill {
                 label: pad.editMode ? "完成" : "编辑"
                 accent: true
-                onClicked: pad.editMode = !pad.editMode
+                onClicked: {
+                    if (!pad.editMode)
+                        debugBridge.releaseAllInputs()
+                    pad.editMode = !pad.editMode
+                }
             }
         }
 
@@ -547,6 +590,7 @@ Item {
                 font.pixelSize: 12
             }
             ElaTextField {
+                id: joystickIntervalField
                 Layout.fillWidth: true
                 theme: pad.theme
                 text: joystickSheet.editIntervalMs
@@ -685,6 +729,7 @@ Item {
                 font.pixelSize: 12
             }
             ElaTextField {
+                id: padIntervalField
                 Layout.fillWidth: true
                 theme: pad.theme
                 text: padEditSheet.editIntervalMs
