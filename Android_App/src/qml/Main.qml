@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
- * 安卓端主窗口：顶部标题栏（Logo + 连接状态）+ 中部页面栈 + 底部 Tab 导航。
- * 布局针对手机竖屏优化，配色与圆角沿用 Ela 浅色 / 深色主题。
+ * 安卓端主窗口：无顶部标题栏，页面区（SwipeView）+ 底部悬浮胶囊导航（通信 / 调试 / 设置）。
+ * 支持左右滑动切换页面，与底部 Tab 状态双向同步；配色与圆角沿用 Ela 浅色 / 深色主题。
  */
 ApplicationWindow {
     id: window
@@ -18,88 +18,23 @@ ApplicationWindow {
 
     Theme { id: theme }
 
-    header: Rectangle {
-        height: 56
-        color: theme.windowBase
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            color: theme.divider
-            opacity: 0.6
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-            spacing: 10
-
-            Rectangle {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                radius: 9
-                clip: true
-                color: "#FFFFFF"
-                Image {
-                    anchors.fill: parent
-                    source: "qrc:/icons/WAjpg.jpg"
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize.width: 68
-                    sourceSize.height: 68
-                }
-            }
-
-            Text {
-                text: "WA+"
-                color: theme.textPrimary
-                font.pixelSize: 20
-                font.weight: Font.Bold
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Rectangle {
-                Layout.preferredHeight: 28
-                radius: 14
-                Layout.preferredWidth: badgeRow.implicitWidth + 20
-                color: theme.fieldBase
-                border.width: 1
-                border.color: theme.cardBorder
-
-                RowLayout {
-                    id: badgeRow
-                    anchors.centerIn: parent
-                    spacing: 6
-                    Rectangle {
-                        Layout.preferredWidth: 8
-                        Layout.preferredHeight: 8
-                        radius: 4
-                        color: commBridge.connected ? theme.success : theme.textSecondary
-                    }
-                    Text {
-                        text: commBridge.connected ? "已连接" : "未连接"
-                        color: commBridge.connected ? theme.textPrimary : theme.textSecondary
-                        font.pixelSize: 12
-                    }
-                }
-            }
-        }
-    }
-
-    StackLayout {
+    // 中间页面区：支持左右滑动切换
+    SwipeView {
+        id: swipeView
         anchors.fill: parent
+        interactive: true
         currentIndex: tabBar.currentIndex
+        // 滑动切换后同步底部 Tab 高亮
+        onCurrentIndexChanged: tabBar.currentIndex = currentIndex
 
         CommPage { theme: theme }
         DebugPage { theme: theme }
         SettingsPage { theme: theme }
     }
 
+    // 底部悬浮胶囊导航
     footer: Rectangle {
-        height: 64
+        height: 84
         color: theme.windowBase
 
         Rectangle {
@@ -108,89 +43,92 @@ ApplicationWindow {
             anchors.top: parent.top
             height: 1
             color: theme.divider
+            opacity: 0.55
         }
 
         TabBar {
             id: tabBar
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.topMargin: 10
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            height: 56
             currentIndex: 0
-            background: Rectangle { color: "transparent" }
+            background: Rectangle {
+                color: theme.cardBase
+                radius: 28
+                border.width: 1
+                border.color: theme.cardBorder
+            }
 
             TabButton {
                 id: tabComm
                 text: "通信"
-                background: Rectangle { color: "transparent" }
-                contentItem: Item {
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 3
-                            radius: 1.5
-                            color: tabComm.checked ? theme.primary : "transparent"
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: tabComm.text
-                            color: tabComm.checked ? theme.primary : theme.textSecondary
-                            font.pixelSize: 13
-                            font.weight: tabComm.checked ? Font.Medium : Font.Normal
-                        }
-                    }
+                background: Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    radius: 24
+                    color: tabComm.checked
+                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, theme.dark ? 0.22 : 0.12)
+                        : (tabComm.down ? theme.press : "transparent")
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
+                contentItem: Text {
+                    text: tabComm.text
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    font.weight: tabComm.checked ? Font.Medium : Font.Normal
+                    color: tabComm.checked ? theme.primary : theme.textSecondary
+                    Behavior on color { ColorAnimation { duration: 140 } }
                 }
             }
 
             TabButton {
                 id: tabDebug
                 text: "调试"
-                background: Rectangle { color: "transparent" }
-                contentItem: Item {
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 3
-                            radius: 1.5
-                            color: tabDebug.checked ? theme.primary : "transparent"
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: tabDebug.text
-                            color: tabDebug.checked ? theme.primary : theme.textSecondary
-                            font.pixelSize: 13
-                            font.weight: tabDebug.checked ? Font.Medium : Font.Normal
-                        }
-                    }
+                background: Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    radius: 24
+                    color: tabDebug.checked
+                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, theme.dark ? 0.22 : 0.12)
+                        : (tabDebug.down ? theme.press : "transparent")
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
+                contentItem: Text {
+                    text: tabDebug.text
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    font.weight: tabDebug.checked ? Font.Medium : Font.Normal
+                    color: tabDebug.checked ? theme.primary : theme.textSecondary
+                    Behavior on color { ColorAnimation { duration: 140 } }
                 }
             }
 
             TabButton {
                 id: tabSettings
                 text: "设置"
-                background: Rectangle { color: "transparent" }
-                contentItem: Item {
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 3
-                            radius: 1.5
-                            color: tabSettings.checked ? theme.primary : "transparent"
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: tabSettings.text
-                            color: tabSettings.checked ? theme.primary : theme.textSecondary
-                            font.pixelSize: 13
-                            font.weight: tabSettings.checked ? Font.Medium : Font.Normal
-                        }
-                    }
+                background: Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    radius: 24
+                    color: tabSettings.checked
+                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, theme.dark ? 0.22 : 0.12)
+                        : (tabSettings.down ? theme.press : "transparent")
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
+                contentItem: Text {
+                    text: tabSettings.text
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    font.weight: tabSettings.checked ? Font.Medium : Font.Normal
+                    color: tabSettings.checked ? theme.primary : theme.textSecondary
+                    Behavior on color { ColorAnimation { duration: 140 } }
                 }
             }
         }

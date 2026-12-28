@@ -430,17 +430,20 @@ QByteArray Ywa_MobileDebug::encodeFormatText(const QString& text, bool appendNew
 
 QString Ywa_MobileDebug::storageFilePath()
 {
+    // v2：演示控件默认开启本地回显（通道名自动生成），旧版配置文件不再读取
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    return QDir(dir).filePath(QStringLiteral("debug_controls.json"));
+    return QDir(dir).filePath(QStringLiteral("debug_controls_v2.json"));
 }
 
 /**
- * @brief 首次启动的演示控件：一个按键与一个滑动条
+ * @brief 首次启动的演示控件：按键发送 "1"、滑动条发送实时数值，默认开启本地回显便于直接看到波形通道
  */
 void Ywa_MobileDebug::seedDefaultControls()
 {
-    addControl(QStringLiteral("button"));
-    addControl(QStringLiteral("slider"));
+    const QString buttonId = addControl(QStringLiteral("button"));
+    updateControl(buttonId, QVariantMap{{QStringLiteral("echoEnabled"), true}});
+    const QString sliderId = addControl(QStringLiteral("slider"));
+    updateControl(sliderId, QVariantMap{{QStringLiteral("echoEnabled"), true}});
 }
 
 /**

@@ -1,5 +1,8 @@
 #include "Ywa_MobileComm.h"
 
+#include <QAbstractSocket>
+#include <QHostAddress>
+#include <QNetworkInterface>
 #include <QStringDecoder>
 
 #include "Ywa_TcpClientManager.h"
@@ -13,10 +16,11 @@ Ywa_MobileComm::Ywa_MobileComm(QObject* parent)
     , _tcpServer(new Ywa_TcpServerManager(this))
     , _udp(new Ywa_UdpManager(this))
 {
-    // 三种协议的默认连接参数（与 Windows 端一致：TCP 默认本机 8080；UDP 远程 1346 / 本地 1347）
-    _endpoints.insert(QStringLiteral("tcpClient"), Endpoint{QStringLiteral("192.168.1.100"), 8080, 0});
-    _endpoints.insert(QStringLiteral("tcpServer"), Endpoint{QStringLiteral("0.0.0.0"), 8080, 0});
-    _endpoints.insert(QStringLiteral("udp"), Endpoint{QStringLiteral("192.168.1.100"), 1346, 1347});
+    // 默认连接参数：本机当前 IP + 8080 端口（与桌面端习惯一致，UDP 远程 / 本地端口也默认 8080）
+    _deviceIp = localIpAddress();
+    _endpoints.insert(QStringLiteral("tcpClient"), Endpoint{_deviceIp, 8080, 0});
+    _endpoints.insert(QStringLiteral("tcpServer"), Endpoint{_deviceIp, 8080, 0});
+    _endpoints.insert(QStringLiteral("udp"), Endpoint{_deviceIp, 8080, 8080});
     const Endpoint initial = _endpoints.value(_protocol);
     _host = initial.host;
     _port = initial.port;
@@ -44,6 +48,77 @@ Ywa_MobileComm::~Ywa_MobileComm()
     _tcpClient->disconnectFromHost();
     _tcpServer->stopListen();
     _udp->closeSocket();
+}
+
+/**
+ * @brief 获取本机当前 IPv4 地址：优先已启用的 Wi-Fi / 以太网接口，跳过回环与链路本地地址
+ */
+QString Ywa_MobileComm::localIpAddress()
+{
+    QString fallback;
+    const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
+    for (const QNetworkInterface& iface : interfaces)
+    {
+        const QNetworkInterface::InterfaceFlags flags = iface.flags();
+        if (!(flags & QNetworkInterface::IsUp) || !(flags & QNetworkInterface::IsRunning)
+            || (flags & QNetworkInterface::IsLoopBack))
+        {
+            continue;
+        }
+        const bool preferred = iface.type() == QNetworkInterface::Wifi
+            || iface.type() == QNetworkInterface::Ethernet;
+        const QList<QNetworkAddressEntry> entries = iface.addressEntries();
+        for (const QNetworkAddressEntry& entry : entries)
+        {
+            const QHostAddress address = entry.ip();
+            if (address.protocol() != QAbstractSocket::IPv4Protocol)
+            {
+                continue;
+            }
+            const QString text = address.toString();
+            if (text.startsWith(QLatin1String("169.254.")) || text == QLatin1String("127.0.0.1"))
+            {
+                continue;
+            }
+            if (preferred)
+            {
+                return text;
+            }
+            if (fallback.isEmpty())
+            {
+                fallback = text;
+            }
+        }
+    }
+    return fallback.isEmpty() ? QStringLiteral("127.0.0.1") : fallback;
+}
+
+/**
+ * @brief 刷新本机 IP：仍使用旧默认 IP 的协议地址同步为新 IP，手动改过的地址保持不变
+ */
+void Ywa_MobileComm::refreshLocalIp()
+{
+    const QString newIp = localIpAddress();
+    if (newIp == _deviceIp)
+    {
+        return;
+    }
+    const QString oldIp = _deviceIp;
+    _deviceIp = newIp;
+    Q_EMIT deviceIpChanged();
+
+    for (auto it = _endpoints.begin(); it != _endpoints.end(); ++it)
+    {
+        if (it.value().host == oldIp || it.value().host.isEmpty())
+        {
+            it.value().host = newIp;
+        }
+    }
+    if (_host == oldIp || _host.isEmpty())
+    {
+        _host = newIp;
+        Q_EMIT hostChanged();
+    }
 }
 
 /**

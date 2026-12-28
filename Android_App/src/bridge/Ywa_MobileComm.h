@@ -33,6 +33,7 @@ class Ywa_MobileComm : public QObject
     Q_PROPERTY(int clientCount READ clientCount NOTIFY clientCountChanged)
     Q_PROPERTY(bool loopSending READ loopSending NOTIFY loopSendingChanged)
     Q_PROPERTY(int loopIntervalMs READ loopIntervalMs WRITE setLoopIntervalMs NOTIFY loopIntervalMsChanged)
+    Q_PROPERTY(QString deviceIp READ deviceIp NOTIFY deviceIpChanged)
 
 public:
     explicit Ywa_MobileComm(QObject* parent = nullptr);
@@ -56,6 +57,11 @@ public:
     bool loopSending() const { return _loopSending; }
     int loopIntervalMs() const { return _loopIntervalMs; }
     void setLoopIntervalMs(int ms);
+    // 当前设备本机 IPv4 地址（优先 Wi-Fi / 以太网，取不到时回退 127.0.0.1）
+    QString deviceIp() const { return _deviceIp; }
+    // 重新获取本机 IP：若某协议地址仍是旧的本机 IP，则同步为新 IP（手动改过的地址保持不变）
+    Q_INVOKABLE void refreshLocalIp();
+    static QString localIpAddress();
 
     // 按当前协议连接 / 监听 / 打开 UDP（连接参数来自 host / port / localPort）
     Q_INVOKABLE void connectDevice();
@@ -84,6 +90,7 @@ Q_SIGNALS:
     void clientCountChanged();
     void loopSendingChanged();
     void loopIntervalMsChanged();
+    void deviceIpChanged();
 
 private:
     // 三种协议各自的连接参数（切换协议时保留，默认值与桌面端一致）
@@ -120,6 +127,7 @@ private:
     QTimer* _loopTimer{nullptr};
 
     QHash<QString, Endpoint> _endpoints;
+    QString _deviceIp;
 
     // 接收缓存：与桌面 PageCommBase 一致，切换 HEX / 字符显示时按原顺序重绘
     QList<QByteArray> _receiveEntries;

@@ -132,6 +132,33 @@ Item {
                         }
                     }
 
+                    // 本机 IP 信息（默认取当前设备 IP，换网后可手动刷新）
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.preferredWidth: 8
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: page.theme.primary
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "本机 IP：" + commBridge.deviceIp
+                            color: page.theme.textSecondary
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        ElaButton {
+                            theme: page.theme
+                            primary: false
+                            small: true
+                            text: "刷新 IP"
+                            onClicked: commBridge.refreshLocalIp()
+                        }
+                    }
+
                     // 地址 / 端口
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -156,7 +183,7 @@ Item {
                                     theme: page.theme
                                     text: commBridge.host
                                     placeholderText: commBridge.protocol === "tcpServer"
-                                        ? "0.0.0.0（默认本机）" : "例如 192.168.1.100"
+                                        ? "监听地址，默认本机 IP" : "例如 192.168.1.100"
                                     inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
                                     onEditingFinished: commBridge.host = text
                                 }
