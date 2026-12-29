@@ -27,6 +27,7 @@
 #include "Ywa_PageHome.h"
 #include "Ywa_PageDebug.h"
 #include "Ywa_PageGesture.h"
+#include "Ywa_PageManual.h"
 #include "Ywa_PageVisionModels.h"
 #include "Ywa_PageSettings.h"
 #include "Ywa_PageTcpClient.h"
@@ -233,6 +234,11 @@ void MainWindow::initContent()
     addPageNode(QStringLiteral("实时视觉识别"), gesturePage, visionKey, 0, ElaIconType::CameraWeb);
     auto* visionModelsPage = new Ywa_PageVisionModels(this);
     addPageNode(QStringLiteral("yolo模型训练"), visionModelsPage, visionKey, 0, ElaIconType::Brain);
+
+    // 用户使用手册与设置同属导航栏底部节点：紧贴设置上方，不与“视觉识别”直接相邻
+    QString manualKey;
+    auto* manualPage = new Ywa_PageManual(this);
+    addFooterNode(QStringLiteral("用户使用手册"), manualPage, manualKey, 0, ElaIconType::BookOpen);
 
     // 导航栏最底部的设置入口（Ela 底部节点）
     QString settingsKey;

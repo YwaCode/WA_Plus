@@ -218,7 +218,7 @@ void Ywa_ConfigManager::loadOrCreate()
     _windowWidth = 1250;
     _windowHeight = 700;
     _themeMode = 0;
-    _windowPaintMode = 2;
+    _windowPaintMode = 0;
     _windowDisplayMode = 0;
     _navigationBarDisplayMode = 0;
     _stackSwitchMode = 2;
@@ -277,7 +277,7 @@ void Ywa_ConfigManager::loadOrCreate()
                 _windowHeight = height;
             }
             _themeMode = root.value(QStringLiteral("themeMode")).toInt(0);
-            _windowPaintMode = qBound(0, root.value(QStringLiteral("windowPaintMode")).toInt(2), 2);
+            _windowPaintMode = qBound(0, root.value(QStringLiteral("windowPaintMode")).toInt(0), 2);
             _windowDisplayMode = qBound(0, root.value(QStringLiteral("windowDisplayMode")).toInt(0), 4);
             _navigationBarDisplayMode = qBound(0, root.value(QStringLiteral("navigationBarDisplayMode")).toInt(0), 3);
             _stackSwitchMode = qBound(0, root.value(QStringLiteral("stackSwitchMode")).toInt(2), 4);
@@ -622,7 +622,7 @@ bool Ywa_ConfigManager::clearLocalData(QString* errorMessage)
     _windowWidth = 1250;
     _windowHeight = 700;
     _themeMode = 0;
-    _windowPaintMode = 2;
+    _windowPaintMode = 0;
     _windowDisplayMode = 0;
     _navigationBarDisplayMode = 0;
     _stackSwitchMode = 2;

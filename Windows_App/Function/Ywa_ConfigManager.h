@@ -82,7 +82,7 @@ public:
     void saveThemeMode(int themeMode);
 
     // ---------------- 主窗口外观设置（设置页可选，重启后恢复） ----------------
-    // 主窗口绘制模式：0 Normal / 1 Pixmap / 2 Movie（ElaWindowType::PaintMode，默认 Movie）
+    // 主窗口绘制模式：0 Normal / 1 Pixmap / 2 Movie（ElaWindowType::PaintMode，默认 Normal）
     int windowPaintMode() const { return _windowPaintMode; }
     void saveWindowPaintMode(int mode);
     // 窗口效果：0 Normal / 1 ElaMica / 2 Mica / 3 MicaAlt / 4 Acrylic（ElaApplicationType::WindowDisplayMode，默认 Normal）
