@@ -100,6 +100,7 @@ set(YWA_QML_FILES
     IconButton.qml
     PillChip.qml
     BottomSheet.qml
+    ManualCodeBlock.qml
     CommConfigPanel.qml
     GamepadPad.qml
     Main.qml
@@ -124,9 +125,14 @@ qt_add_qml_module(WA_Mobile
 
 # ---------------------------------------------------------------- 安卓打包配置
 # 目标 SDK 版本与本机 Android SDK 已安装的 platforms/android-35 对齐，避免 Gradle 找不到对应平台
+# versionCode 必须是正整数且每次上架递增；versionName 为应用商店展示给用户的版本字符串
+set(QT_ANDROID_VERSION_CODE "1" CACHE STRING "Android versionCode（每次发布递增的整数）")
+set(QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}" CACHE STRING "Android versionName（展示用版本名）")
 set_target_properties(WA_Mobile PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     QT_ANDROID_PACKAGE_NAME "com.ywacode.waplus"
     QT_ANDROID_MIN_SDK_VERSION 26
     QT_ANDROID_TARGET_SDK_VERSION 35
+    QT_ANDROID_VERSION_CODE "${QT_ANDROID_VERSION_CODE}"
+    QT_ANDROID_VERSION_NAME "${QT_ANDROID_VERSION_NAME}"
 )

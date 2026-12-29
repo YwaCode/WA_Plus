@@ -25,6 +25,10 @@ public:
     // 清空本地数据：主题偏好 + 调试控件配置 + 接收缓存
     Q_INVOKABLE void clearLocalData();
 
+    // 用户使用手册：读取下位机 C 协议代码模板（key 限白名单），并支持一键复制到系统剪贴板
+    Q_INVOKABLE QString manualCode(const QString& key) const;
+    Q_INVOKABLE bool copyText(const QString& text);
+
 Q_SIGNALS:
     void darkModeChanged();
     void clearRequested();

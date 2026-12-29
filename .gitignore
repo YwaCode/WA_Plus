@@ -47,3 +47,4 @@ local.properties
 *.aab
 *.jks
 *.keystore
+Android_App/android/keystore/

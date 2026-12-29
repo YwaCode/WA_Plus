@@ -207,6 +207,66 @@ Item {
                 }
             }
 
+            // ---------------- 用户使用手册入口 ----------------
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                radius: page.theme.radiusLarge
+                color: page.theme.cardBase
+                border.width: 1
+                border.color: page.theme.cardBorder
+                implicitHeight: 72
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
+
+                    Rectangle {
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
+                        radius: 11
+                        color: page.theme.primarySoft
+                        AppIcon {
+                            anchors.centerIn: parent
+                            name: "book"
+                            size: 19
+                            color: page.theme.primary
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: "用户使用手册 · 上下位机 C 协议"
+                            color: page.theme.textPrimary
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: "接收解析 / 上传发送两大类，Ywa 例程可一键复制"
+                            color: page.theme.textSecondary
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+                    AppIcon {
+                        name: "chevron"
+                        size: 16
+                        color: page.theme.textCategory
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: manualView.open()
+                }
+            }
+
             // ---------------- 外观 / 关于 列表卡片 ----------------
             Rectangle {
                 Layout.fillWidth: true
@@ -768,6 +828,765 @@ Item {
                     clearSheet.close()
                 }
             }
+        }
+    }
+
+    // ---------------- 用户使用手册（下位机 C 语言协议） ----------------
+    Rectangle {
+        id: manualView
+        anchors.fill: parent
+        z: 20
+        visible: false
+        color: page.theme.windowBase
+
+        // category: 0 = 下位机解析手机端指令；1 = 下位机上传数据到上位机
+        property int category: 0
+        property int section: 0
+        property string toastText: ""
+        readonly property string codeRxControls: settingsBridge.manualCode("rx_controls")
+        readonly property string codeRxGamepad: settingsBridge.manualCode("rx_gamepad")
+        readonly property string codeRxFull: settingsBridge.manualCode("rx_full")
+        readonly property string codeTxFireWater: settingsBridge.manualCode("tx_firewater")
+        readonly property string codeTxKeyValue: settingsBridge.manualCode("tx_keyvalue")
+        readonly property string codeTxFull: settingsBridge.manualCode("tx_full")
+        readonly property var tabsRx: ["协议速查", "按键 / 滑条", "手柄组合帧", "完整接收框架"]
+        readonly property var tabsTx: ["上传格式速查", "FireWater 多通道", "KeyValue 键值对", "完整发送框架"]
+
+        function open() {
+            manualView.category = 0
+            manualView.section = 0
+            manualView.toastText = ""
+            manualView.visible = true
+        }
+        function showCopied() {
+            manualView.toastText = "已复制到剪贴板"
+            copyToastTimer.restart()
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            // 顶部返回栏
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 56
+                color: page.theme.cardBase
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 14
+                    spacing: 6
+
+                    IconButton {
+                        theme: page.theme
+                        icon: "chevron"
+                        size: 34
+                        rotation: 180
+                        onClicked: manualView.visible = false
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "用户使用手册 · 上下位机 C 协议"
+                        color: page.theme.textPrimary
+                        font.pixelSize: 16
+                        font.weight: Font.Bold
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            // 两大类切换：① 接收解析 ② 上传发送
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                implicitHeight: 56
+                color: page.theme.windowBase
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 8
+
+                    Repeater {
+                        model: [
+                            { title: "① 接收 · 解析手机端指令", tip: "手机 → 下位机" },
+                            { title: "② 发送 · 上传数据到上位机", tip: "下位机 → 手机 / PC" }
+                        ]
+                        delegate: Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
+                            radius: 10
+                            color: manualView.category === index
+                                ? page.theme.primary : page.theme.cardBase
+                            border.width: manualView.category === index ? 0 : 1
+                            border.color: page.theme.cardBorder
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.title
+                                    color: manualView.category === index
+                                        ? page.theme.primaryText : page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    font.weight: manualView.category === index
+                                        ? Font.Bold : Font.Medium
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.tip
+                                    color: manualView.category === index
+                                        ? page.theme.primaryText : page.theme.textSecondary
+                                    font.pixelSize: 10
+                                    opacity: 0.82
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    manualView.category = index
+                                    manualView.section = 0
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 子章节胶囊
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 48
+                color: page.theme.windowBase
+
+                Flickable {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    contentWidth: tabsRow.implicitWidth
+                    contentHeight: 48
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    RowLayout {
+                        id: tabsRow
+                        height: 48
+                        spacing: 8
+
+                        Repeater {
+                            model: manualView.category === 0
+                                ? manualView.tabsRx : manualView.tabsTx
+                            delegate: Rectangle {
+                                Layout.preferredHeight: 32
+                                Layout.preferredWidth: labelText.implicitWidth + 24
+                                radius: 16
+                                color: manualView.section === index
+                                    ? page.theme.primary : page.theme.cardBase
+                                border.width: manualView.section === index ? 0 : 1
+                                border.color: page.theme.cardBorder
+
+                                Text {
+                                    id: labelText
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: manualView.section === index
+                                        ? page.theme.primaryText : page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    font.weight: manualView.section === index
+                                        ? Font.Medium : Font.Normal
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: manualView.section = index
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 手册正文
+            ScrollView {
+                id: manualScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: Math.min(manualScroll.availableWidth, 640)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 12
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 24
+
+                    // ===== 接收类 0. 协议速查 =====
+                    ColumnLayout {
+                        visible: manualView.category === 0 && manualView.section === 0
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: col1.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: col1
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "一、接收链路与帧格式（手机 → 下位机）"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手机端通过 TCP 客户端 / TCP 服务端 / UDP / 蓝牙 SPP 发送的都是 UTF-8 纯文本指令，下位机把链路当作串口字节流按行解析即可。在各控件的编辑抽屉中勾选「追加换行」后，每帧以 \\r\\n 结尾；不勾选时可用空闲超时切帧。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "推荐模板速查：\n· 调试按键：按下 K:1 / 松开 K:0 → 下位机解析 K:<id>:<0|1>\n· 调试滑条：S:%1 → 下位机解析 S:<数值>\n· 手柄轮盘：J:%3,%4,%5 → 下位机解析 J:x,y,技能串\n· 手柄技能：K:1 / K:0（或独立指令 1 / 0）"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: col2.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: col2
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "二、调试页控件指令怎么来的"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "· 按键：按下发送 command（默认 \"1\"），松开发送 releaseCommand（默认 \"0\"）；开启长按连发后按住期间按间隔重复发送 command。改成 K:1 / K:0 即可区分是几号按键。\n· 滑动条：把指令模板里的 %1 替换成实时数值后发送（默认模板 \"%1\" 即直接发数字，例如 64）；改成 S:%1 便于下位机区分通道。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "实际发出示例：K:1\\r\\n  →  K:0\\r\\n  →  S:64\\r\\n"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: col3.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: col3
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "三、手柄摇杆与技能实时指令"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "轮盘指令模板支持 5 个占位符（在手柄编辑抽屉里设置）：\n· %1 角度 0~359（0° = 正右，逆时针增大）\n· %2 力度 0~100（中心 8% 死区内为 0）\n· %3 横向 X -100~100（向右为正）\n· %4 纵向 Y -100~100（向上为正）\n· %5 当前按住的技能序号串：0 = 无，1 = 技能1，1+2 = 技能1与技能2同时按住"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "发送节奏：按住轮盘时按设定间隔持续发送（默认 50ms 可调），手指拖动时最快每 25ms 即时补发一帧；技能按钮可多指同时按住、各自独立发送指令，且技能状态变化会立刻同步进下一帧 %5。\n推荐组合模板：J:%3,%4,%5（或 J:%1,%2,%5），一帧就能同时拿到实时摇杆和技能状态，例如 J:70,70,1+2\\r\\n。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== 接收类 1. 按键 / 滑条 C 解析 =====
+                    ColumnLayout {
+                        visible: manualView.category === 0 && manualView.section === 1
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: intro1.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: intro1
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手机端把按键设为 K:1 / K:0、滑条设为 S:%1 后，下位机直接复制下面代码并实现 Ywa_RxControlsOnKey / Ywa_RxControlsOnSlider 两个回调即可；若保持默认模板（1 / 0 与纯数值），代码里的第三种分支也能兼容。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolRxControls.c · 按键与滑动条解析"
+                            code: manualView.codeRxControls
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+
+                    // ===== 接收类 2. 手柄组合帧 C 解析 =====
+                    ColumnLayout {
+                        visible: manualView.category === 0 && manualView.section === 2
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: intro2.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: intro2
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手柄轮盘模板设为 J:%3,%4,%5 后，每帧都带回 X / Y 与按住技能串（如 1+2）。下面代码把技能串解析为位掩码，并自动对比上一帧推导出哪些技能刚按下或松开，实现「边推摇杆边放技能」的多指并发。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolRxGamepad.c · 摇杆 + 技能组合帧解析"
+                            code: manualView.codeRxGamepad
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+
+                    // ===== 接收类 3. 完整接收框架 =====
+                    ColumnLayout {
+                        visible: manualView.category === 0 && manualView.section === 3
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: intro3.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: intro3
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "不想分开集成时，直接复制这份完整接收框架：每收到一个字节调用 Ywa_RxFullPushByte(byte)，帧凑齐后自动分发到按键、滑条、摇杆与技能回调；未勾选「追加换行」时可在空闲超时调用 Ywa_RxFullFlush()。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolRxFull.c · 完整行缓冲与统一分发"
+                            code: manualView.codeRxFull
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+
+                    // ===== 发送类 0. 上传格式速查 =====
+                    ColumnLayout {
+                        visible: manualView.category === 1 && manualView.section === 0
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txCol1.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txCol1
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "一、上传链路与共同约定（下位机 → 手机 / PC）"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "下位机通过同一个 TCP / UDP / 蓝牙 SPP / 串口链路，把传感器或状态数据以 UTF-8 纯文本行上传。上位机按 '\\n' 切帧并自动去掉尾部 '\\r'，所以每帧务必以 \\r\\n 结尾；建议发送周期 20~100ms（10~50Hz）。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "上位机调试页「数据格式」必须与下位机发送格式一致：\n· FireWater 多通道 → 只认数值列表，通道自动命名 ch0、ch1、ch2……\n· KeyValue 键值对 → 按「通道名=数值」匹配，通道名首次出现即建通道"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txCol2.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txCol2
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "二、FireWater 多通道格式"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "格式：<any>:ch0,ch1,ch2,...\\r\\n  或  ch0,ch1,ch2,...\\r\\n\n上位机取「最后一个冒号」之后的文本作为数据区，逗号与空格分隔，所有字段都必须是纯数值。\n示例：Ywa:12.345,45.600,-8.200\\r\\n  →  ch0=12.345  ch1=45.600  ch2=-8.200"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "注意：不能写 12.3V、abc、nan、inf 这类非纯数值字段，否则整帧会被丢弃；通道顺序即数组下标顺序，每帧通道数建议固定。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txCol3.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txCol3
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "三、KeyValue 键值对格式"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "格式：通道名=数值,通道名=数值,...\\r\\n（逗号、分号、空格均可作分隔符）\n示例：temp=36.5,volt=12.0,rpm=1200\\r\\n\n上位机首次见到某个通道名时自动新增一条曲线，之后按名字匹配，没发的通道自动补 0。"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "注意：通道名只用英文字母 / 数字 / 下划线，禁止空格、逗号、分号、冒号、等号；通道名与数量从头到尾保持固定，否则上位机通道列表会不断增长。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== 发送类 1. FireWater 多通道 =====
+                    ColumnLayout {
+                        visible: manualView.category === 1 && manualView.section === 1
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txIntro1.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txIntro1
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手机端调试页选「FireWater 多通道」时，实现 Ywa_TxFireWaterWrite() 后调用 Ywa_TxFireWaterSendChannels(values, count) 或 Ywa_TxFireWaterTick() 即可上传；默认发出 Ywa:12.345,45.600\\r\\n，上位机自动画 ch0、ch1 曲线。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolTxFireWater.c · 多通道数值帧上传"
+                            code: manualView.codeTxFireWater
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+
+                    // ===== 发送类 2. KeyValue 键值对 =====
+                    ColumnLayout {
+                        visible: manualView.category === 1 && manualView.section === 2
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txIntro2.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txIntro2
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手机端调试页选「KeyValue 键值对」时使用本例程：构造 Ywa_TxChannel_t 通道数组（如 temp / volt / rpm），调用 Ywa_TxKeyValueSendFrame() 即可发出带名字的通道帧，并自动校验通道名与数值合法性。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolTxKeyValue.c · 键值对通道帧上传"
+                            code: manualView.codeTxKeyValue
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+
+                    // ===== 发送类 3. 完整上传调度框架 =====
+                    ColumnLayout {
+                        visible: manualView.category === 1 && manualView.section === 3
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txIntro3.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txIntro3
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "一份代码同时支持两种上传格式，运行期用 Ywa_TxFullSetFormat() 切换，并带周期节流、成功帧数与失败帧数统计；可与「接收类」的 Ywa_ProtocolRxFull.c 并存，组成完整双向调试系统。"
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolTxFull.c · 完整上传调度框架"
+                            code: manualView.codeTxFull
+                            onCopied: manualView.showCopied()
+                        }
+                    }
+                }
+            }
+        }
+
+        // 复制成功提示
+        Rectangle {
+            id: copyToast
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 28
+            visible: manualView.toastText.length > 0
+            radius: 20
+            color: page.theme.dark ? "#2A3444" : "#1F2937"
+            implicitWidth: copyToastText.implicitWidth + 36
+            implicitHeight: 38
+
+            Text {
+                id: copyToastText
+                anchors.centerIn: parent
+                text: manualView.toastText
+                color: "#FFFFFF"
+                font.pixelSize: 13
+            }
+        }
+        Timer {
+            id: copyToastTimer
+            interval: 1800
+            repeat: false
+            onTriggered: manualView.toastText = ""
         }
     }
 }

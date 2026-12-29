@@ -54,7 +54,7 @@ WA+/
 └─ out/                        CMake 构建中间目录（不纳入版本控制）
 ```
 
-安卓端的功能进度、目录结构与构建步骤见 [`Android_App/README.md`](Android_App/README.md)。
+安卓端的功能进度、目录结构、构建步骤与发布签名打包（APK / AAB）见 [`Android_App/README.md`](Android_App/README.md)。
 
 ## 运行环境与依赖
 
