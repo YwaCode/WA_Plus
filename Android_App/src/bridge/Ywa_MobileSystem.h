@@ -31,7 +31,7 @@ public:
     // 重新读取系统栏高度与挖孔安全区（窗口完成布局后才拿得到真实 WindowInsets）
     Q_INVOKABLE void refresh();
 
-    // 手柄全屏横屏界面：请求传感器横屏 + 隐藏系统栏（沉浸式），退出时恢复跟随系统方向与系统栏
+    // 手柄全屏横屏界面：请求固定横屏显示方向 + 隐藏系统栏（沉浸式），退出时恢复跟随系统方向与系统栏
     Q_INVOKABLE void enterGamepadMode();
     Q_INVOKABLE void exitGamepadMode();
 

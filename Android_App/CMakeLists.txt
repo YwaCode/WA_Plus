@@ -26,7 +26,7 @@ endif()
 set(QT_ROOT "${QT_ROOT}" CACHE PATH "Qt6 安装目录（安卓套件，含 bin/lib 的目录）")
 list(APPEND CMAKE_PREFIX_PATH "${QT_ROOT}")
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Multimedia Bluetooth QuickDialogs2)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Bluetooth QuickDialogs2)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -72,6 +72,9 @@ target_include_directories(WA_Mobile PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/bridge"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/items"
     "${YWA_SHARED_FUNCTION_DIR}"
+    # 共享头 Ywa_CameraStreamManager.h 声明了 QAudioFormat 类型；安卓端不实例化音视频采集，
+    # 仅需头文件路径，不链接 Qt6::Multimedia，避免把摄像头/传感器相关 Java 类打进 APK。
+    "${QT_ROOT}/include/QtMultimedia"
 )
 
 target_link_libraries(WA_Mobile PRIVATE
@@ -81,7 +84,6 @@ target_link_libraries(WA_Mobile PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
-    Qt6::Multimedia
     Qt6::Bluetooth
 )
 
@@ -103,6 +105,7 @@ set(YWA_QML_FILES
     ManualCodeBlock.qml
     CommConfigPanel.qml
     GamepadPad.qml
+    PrivacyDialog.qml
     Main.qml
     CommPage.qml
     DebugPage.qml

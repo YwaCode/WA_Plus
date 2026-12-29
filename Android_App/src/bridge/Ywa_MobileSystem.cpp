@@ -11,7 +11,8 @@ namespace {
 
 // android.content.pm.ActivityInfo 屏幕方向常量
 constexpr jint SCREEN_ORIENTATION_UNSPECIFIED = -1;
-constexpr jint SCREEN_ORIENTATION_SENSOR_LANDSCAPE = 6;
+// 仅设置 Activity 窗口方向，不读取任何传感器或传感器列表
+constexpr jint SCREEN_ORIENTATION_LANDSCAPE = 0;
 
 QJniObject androidContext()
 {
@@ -250,7 +251,7 @@ void Ywa_MobileSystem::enterGamepadMode()
 {
 #ifdef Q_OS_ANDROID
     setImmersive(true);
-    setRequestedOrientation(SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    setRequestedOrientation(SCREEN_ORIENTATION_LANDSCAPE);
     // 旋转与系统栏隐藏是异步生效的，稍后重新读取安全区
     QTimer::singleShot(300, this, [this]() { refresh(); });
     QTimer::singleShot(900, this, [this]() { refresh(); });

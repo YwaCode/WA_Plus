@@ -256,6 +256,7 @@ python Android_App/scripts/package_release.py --version-code 1 --version-name 0.
 - 最低系统：Android 8.0（minSdk 26）；目标系统：Android 15（targetSdk 35）。当前 ABI 为 `arm64-v8a`（覆盖绝大多数在用手机）。
 - `versionCode`：正整数，每次提交应用商店新版本都必须递增（`--version-code`）；`versionName`：给用户看的版本字符串（`--version-name`），也可在 CMake 用 `QT_ANDROID_VERSION_CODE` / `QT_ANDROID_VERSION_NAME` 缓存变量指定。
 - 上架国内商店通常还需：工信部 App 备案号、软著（视商店要求）、隐私政策 URL 及权限用途说明（蓝牙/附近设备权限）。
+- 隐私合规整改（v0.1.0 / versionCode 2）：首次启动以全屏弹窗突出提示阅读《WA+ 隐私政策》并提供「同意并继续 / 不同意并退出」，设置页常驻「隐私政策」入口；政策正文以用户自有线上中文静态 HTML 页 https://ywacode.github.io/wa-plus-privacy/ 为准（配置见 `Ywa_MobileSettings.cpp` 的 `kPrivacyPolicyUrl`），弹窗与设置页入口点击均直接在浏览器打开该标准 URL，应用内不内置政策 HTML 副本（`Android_App/resources/privacy/` 已在 `.gitignore` 忽略）。政策如实明示个人信息处理目的、方式、范围并突出标注剪贴板、特定类型传感器/传感器列表、蓝牙设备信息（含 MAC 地址）与通信内容；应用不读取剪贴板内容（「一键复制」改为 Android JNI 仅写入，不再使用 `QClipboard`）、不采集传感器列表，安卓端不再链接 `Qt6::Multimedia`（避免摄像头/传感器方向相关类进入 APK），手柄横屏仅设置 Activity 窗口显示方向。
 
 ## 协作约定
 

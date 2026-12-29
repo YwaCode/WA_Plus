@@ -49,6 +49,9 @@ local.properties
 *.keystore
 Android_App/android/keystore/
 
+# 用户自有的线上隐私政策 HTML 静态页（仅在线发布，不纳入本仓库）
+Android_App/resources/privacy/
+
 # 软著申请与办公文档（非代码文件，仅本地保存，不纳入 Git 代码记录）
 Android_App/安卓端软著申请/
 output/

@@ -395,6 +395,43 @@ Item {
                             }
                         }
                     }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 14
+                        Layout.rightMargin: 14
+                        Layout.preferredHeight: 1
+                        color: page.theme.divider
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 52
+                        color: "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "隐私政策"
+                                color: page.theme.primary
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                text: "查看 ›"
+                                color: page.theme.primary
+                                font.pixelSize: 13
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Qt.openUrlExternally(settingsBridge.privacyPolicyUrl)
+                        }
+                    }
                 }
             }
 
@@ -1588,5 +1625,7 @@ Item {
             repeat: false
             onTriggered: manualView.toastText = ""
         }
+
     }
+
 }

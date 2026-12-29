@@ -1,6 +1,7 @@
 <RCC>
     <!-- 安卓端资源清单：图标（来源 Windows_App/Resource/MyLogo/WAjpg.jpg、WA.ico）
          与下位机 C 语言协议手册代码模板（resources/manual/）；
+         隐私政策以线上中文静态 HTML 页为准（settingsBridge.privacyPolicyUrl），不内置离线副本；
          QML 页面由 CMake 的 qt_add_qml_module 注册到 WaMobile 模块 -->
     <qresource prefix="/">
         <file alias="icons/WAjpg.jpg">resources/icons/WAjpg.jpg</file>

@@ -5,7 +5,7 @@ import QtQuick.Layouts
 /**
  * 主窗口：全屏页面（SwipeView 支持左右滑动切换，顶部无标题栏）
  * + 底部悬浮胶囊导航（矢量图标 + 文字，选中项图标带主题色胶囊底）。
- * 调试页的手柄入口会打开全屏横屏 HUD 覆盖层：进入时请求传感器横屏与沉浸式全屏，
+ * 调试页的手柄入口会打开全屏横屏 HUD 覆盖层：进入时请求横屏显示方向与沉浸式全屏，
  * 退出（左上角「返回」或系统返回键）恢复跟随系统方向与系统栏。
  */
 ApplicationWindow {
@@ -78,8 +78,15 @@ ApplicationWindow {
         }
     }
 
+    // 首次启动隐私政策明示弹窗：未同意前覆盖整个界面，不进入任何功能
+    PrivacyDialog {
+        id: privacyDialog
+        anchors.fill: parent
+        theme: theme
+    }
+
     footer: Item {
-        visible: !window.gamepadVisible
+        visible: !window.gamepadVisible && settingsBridge.privacyAccepted
         height: 80 + window.bottomInset
         width: parent ? parent.width : 0
 
