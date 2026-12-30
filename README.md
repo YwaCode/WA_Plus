@@ -169,8 +169,7 @@ Android_App/
 │  └─ res/                     自适应图标 / 各密度 mipmap / 颜色 / FileProvider 配置
 ├─ resources/icons/            WAjpg.jpg、WA.ico（拷贝自 Windows_App/Resource/MyLogo）
 ├─ resources/manual/           Ywa 前缀 C 协议例程（RxControls / RxGamepad / RxFull / TxFireWater / TxKeyValue / TxFull，供手册一键复制）
-├─ scripts/
-│  └─ package_release.py       一键 Release 签名 APK 打包脚本（自动签名、验签与图标关联）
+├─ android/src/jniLibs/        安卓 HTTPS 所需 OpenSSL 3 动态库（libcrypto_3.so / libssl_3.so，打包必需）
 └─ src/
    ├─ main.cpp                 入口：创建通信 / 调试 / 设置 / 账号 / 系统安全区桥接对象并注入 QML 上下文
    ├─ bridge/
@@ -253,14 +252,16 @@ D:/FuckingApp/Qt/6.8.3/android_arm64_v8a/bin/qt-cmake --build Android_App/out/bu
 
 #### 一键脚本（推荐）
 
+安卓签名打包脚本不放在本仓库内，与 Windows 打包脚本统一维护在仓库外的 `../打包发布相关的脚本文件/package_release.py`（不会上传到 GitHub）：
+
 ```bash
 # 打国内应用市场 / 直接安装分发的 arm64-v8a 签名 APK
-python Android_App/scripts/package_release.py --version-code 1 --version-name 0.1.0
+python "D:\ITKeiller-WA-Packs\Qt_Project\APP_Space\打包发布相关的脚本文件\package_release.py" --version-code 6 --version-name 1.0.2
 ```
 
 - 脚本自动配置 NDK / Qt / JDK 环境，调用 Qt 6.8 `androiddeployqt --release --sign`（内部执行 Gradle `assembleRelease` 并使用 `apksigner` 完成 v2/v3 签名），自动用 `apksigner` 验签。
-- 成品统一输出到 `Android_App/bin/`（已 gitignore，方便直接找到）：
-  - `WA_Plus_v<versionName>_<ABI>_release.apk`（如 `WA_Plus_v0.1.0_arm64-v8a_release.apk`，国内商店、直接发给别人安装）
+- 成品统一输出到外部脚本目录下的 `发布安装包文件/`（不写入仓库根目录）：
+  - `WA_Plus_v<versionName>_<ABI>_release.apk`（国内商店、直接发给别人安装）
 - 脚本同时支持 `--abi armeabi-v7a`（需对应 Qt android_armv7 套件）、`-j` 并行数、`--no-file-icon`（不改 Windows 文件图标关联）。
 - 打包完成后自动将当前用户的 Windows `.apk` 文件图标关联为 `Android_App/resources/icons/WA.ico`（通过 `HKCU\Software\Classes\.apk` + `SHChangeNotify` 刷新），使电脑里看到的 APK 文件图标与软件图标、手机桌面启动图标保持一致；应用内 `application-label` 为 `WA+`。
 
@@ -282,10 +283,11 @@ python Android_App/scripts/package_release.py --version-code 1 --version-name 0.
 
 ## 一键打包与 GitHub 发布（维护者）
 
-仓库已内置打包与发布脚本，无需手动操作 Qt Creator / VS 界面即可完成双端构建、安装包生成与 Release 上传：
+打包与发布脚本统一放在仓库外部目录 `D:\ITKeiller-WA-Packs\Qt_Project\APP_Space\打包发布相关的脚本文件\`，**不纳入本仓库、不上传 GitHub**，打包成品也输出到该外部目录下的 `发布安装包文件\`，保持代码仓库纯净：
 
-- 安装包脚本：`installer/WAPlus.iss`（Inno Setup 7，固定 AppId 支持原地升级，`PrivilegesRequired=lowest`）。
-- 一键脚本：`scripts/release.py`。
+- 安装包脚本：`打包发布相关的脚本文件/WAPlus.iss`（Inno Setup 7，固定 AppId 支持原地升级，`PrivilegesRequired=lowest`）。
+- 双端一键发布脚本：`打包发布相关的脚本文件/release.py`。
+- 安卓签名脚本：`打包发布相关的脚本文件/package_release.py`（证书仍读取本仓库本地 `Android_App/android/keystore/`）。
 
 发布前约定：
 1. 统一修改根 `CMakeLists.txt` 的 `project(WA+ VERSION x.y.z)` 与 `Android_App/CMakeLists.txt` 的 `project(WA_Mobile VERSION x.y.z)` 为相同版本号（应用内「关于/当前版本」与安装包 `versionName` 均读取该版本）。
@@ -294,17 +296,17 @@ python Android_App/scripts/package_release.py --version-code 1 --version-name 0.
 常用命令：
 
 ```bash
-# 打包双端安装包到根目录「发布安装包文件/」（该目录已 gitignore）
-python scripts/release.py --version-code 5
+# 打包双端安装包到外部「打包发布相关的脚本文件/发布安装包文件/」
+python "D:\ITKeiller-WA-Packs\Qt_Project\APP_Space\打包发布相关的脚本文件\release.py" --version-code 7
 
 # 打包双端并自动创建（或覆盖更新）GitHub Release v<x.y.z>、上传 exe / apk / SHA256SUMS.txt
-python scripts/release.py --version-code 5 --publish --notes-file release_notes.md
+python "D:\ITKeiller-WA-Packs\Qt_Project\APP_Space\打包发布相关的脚本文件\release.py" --version-code 7 --publish --notes-file release_notes.md
 ```
 
 脚本说明：
-- Windows 端自动调用 MSVC（`vcvars` 等价的 PATH/INCLUDE/LIB 环境）编译 `out/build/x64-release`（MSVC + Ninja Release），复制到 `out/package/win_stage` 并用 `windeployqt --release --compiler-runtime` 部署运行库，再补拷 VS2026 `VC145.CRT` 运行库，最后调用 `D:\FuckingApp\Inno Setup 7\ISCC.exe` 编译安装包。
-- Android 端复用 `Android_App/scripts/package_release.py` 完成签名 APK 构建与 `apksigner` 验签，产物统一复制到 `发布安装包文件/WA_Plus_v<x.y.z>_Android_arm64-v8a.apk`。
-- `--publish` 通过 `git credential fill` 读取本机已登录的 GitHub 凭据创建 Release 并上传资产，所有安装包均不进入 Git 代码历史。
+- Windows 端自动调用 MSVC（`vcvars` 等价的 PATH/INCLUDE/LIB 环境）编译 `out/build/x64-release`（MSVC + Ninja Release），复制到 `out/package/win_stage_v<版本>` 并用 `windeployqt --release --compiler-runtime` 部署运行库，再补拷 VS2026 `VC145.CRT` 运行库，最后调用 `D:\FuckingApp\Inno Setup 7\ISCC.exe` 编译安装包。
+- Android 端调用同目录的 `package_release.py` 完成签名 APK 构建与 `apksigner` 验签，产物统一放到外部目录 `发布安装包文件/WA_Plus_v<x.y.z>_Android_arm64-v8a.apk`。
+- `--publish` 通过 `git credential fill`（显式指定 `YwaCode` 账号）读取本机已登录的 GitHub 凭据创建 Release 并上传资产；所有安装包和打包脚本均不进入 Git 代码历史。
 
 ## 协作约定
 
