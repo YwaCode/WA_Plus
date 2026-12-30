@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
- * 用户手册中的 C 代码模板卡片：深色代码区 + 横向/纵向滚动 + 一键复制到系统剪贴板。
+ * 用户手册中的 C 代码模板卡片：深色代码区 + 横向/纵向滚动 + 一键复制到系统剪贴板（需已登录）。
  * 代码正文由 settingsBridge.manualCode(key) 从资源文件读取，与 QML 展示解耦。
  */
 Rectangle {
@@ -42,8 +42,16 @@ Rectangle {
             small: true
             text: "一键复制"
             onClicked: {
+                // 一键复制与登录状态绑定：未登录不写入剪贴板，仅提示先登录
+                if (!accountBridge.loggedIn)
+                {
+                    root.copyDenied()
+                    return
+                }
                 if (settingsBridge.copyText(root.code))
                     root.copied()
+                else
+                    root.copyDenied()
             }
         }
     }
@@ -74,4 +82,5 @@ Rectangle {
     }
 
     signal copied()
+    signal copyDenied()
 }

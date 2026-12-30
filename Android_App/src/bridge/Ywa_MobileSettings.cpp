@@ -17,7 +17,8 @@ namespace
 constexpr const char* kDarkModeKey = "appearance/darkMode";
 constexpr const char* kPrivacyKey = "privacy/acceptedVersion";
 // 隐私政策内容版本号：政策实质更新时递增，应用内会重新弹出同意提示
-constexpr const char* kPrivacyVersion = "1.0";
+// 1.1：补充剪贴板处理目的、方式、范围（仅登录后主动点击一键复制时写入，不读取不收集）等明示
+constexpr const char* kPrivacyVersion = "1.1";
 constexpr const char* kPrivacyPolicyUrl =
     "https://ywacode.github.io/wa-plus-privacy/";
 } // namespace
@@ -46,6 +47,16 @@ void Ywa_MobileSettings::setDarkMode(bool dark)
 bool Ywa_MobileSettings::privacyAccepted() const
 {
     return _privacyAccepted;
+}
+
+void Ywa_MobileSettings::setLoggedIn(bool loggedIn)
+{
+    if (_loggedIn == loggedIn)
+    {
+        return;
+    }
+    _loggedIn = loggedIn;
+    Q_EMIT loggedInChanged();
 }
 
 QString Ywa_MobileSettings::privacyPolicyUrl() const
@@ -99,6 +110,8 @@ QString Ywa_MobileSettings::manualCode(const QString& key) const
         {QStringLiteral("rx_full"),      QStringLiteral(":/manual/Ywa_ProtocolRxFull.c")},
         {QStringLiteral("tx_firewater"), QStringLiteral(":/manual/Ywa_ProtocolTxFireWater.c")},
         {QStringLiteral("tx_keyvalue"),  QStringLiteral(":/manual/Ywa_ProtocolTxKeyValue.c")},
+        {QStringLiteral("tx_video"),     QStringLiteral(":/manual/Ywa_ProtocolTxVideo.c")},
+        {QStringLiteral("tx_audio"),     QStringLiteral(":/manual/Ywa_ProtocolTxAudio.c")},
         {QStringLiteral("tx_full"),      QStringLiteral(":/manual/Ywa_ProtocolTxFull.c")},
     };
     const QString path = kManualFiles.value(key);
@@ -116,8 +129,8 @@ QString Ywa_MobileSettings::manualCode(const QString& key) const
 
 bool Ywa_MobileSettings::copyText(const QString& text)
 {
-    // 同意隐私政策前不执行任何剪贴板交互
-    if (!_privacyAccepted || text.isEmpty())
+    // 同意隐私政策前不执行任何剪贴板交互；同时一键复制与登录状态绑定，未登录不允许复制
+    if (!_privacyAccepted || !_loggedIn || text.isEmpty())
     {
         return false;
     }

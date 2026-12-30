@@ -32,6 +32,12 @@ int main(int argc, char* argv[])
     Ywa_MobileSystem system;
     Ywa_MobileMedia media;
 
+    // 一键复制与登录状态绑定：账号登录 / 退出时同步给设置桥
+    settings.setLoggedIn(account.loggedIn());
+    QObject::connect(&account, &Ywa_MobileAccount::accountChanged, &settings, [&account, &settings]() {
+        settings.setLoggedIn(account.loggedIn());
+    });
+
     // 实时视频 / 音频接收：通信层原始字节流与 UDP 视频帧包 / 音频包转发给媒体桥（独立线程解码播放）
     QObject::connect(&comm, &Ywa_MobileComm::mediaStreamData, &media, &Ywa_MobileMedia::feedStreamData);
     QObject::connect(&comm, &Ywa_MobileComm::mediaVideoPacket, &media, &Ywa_MobileMedia::feedUdpVideoPacket);

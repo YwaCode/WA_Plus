@@ -20,12 +20,19 @@ Item {
         authSheet.authEmail = ""
         authSheet.authPassword = ""
         authSheet.authRemember = true
+        authSheet.authAgreed = false
         authSheet.errorText = ""
         authSheet.open()
     }
 
     function submitAuth() {
         authSheet.errorText = ""
+        // 登录 / 注册前必须由用户主动勾选同意《隐私政策》，不默认同意
+        if (!authSheet.authAgreed)
+        {
+            authSheet.errorText = "请先阅读并勾选同意《WA+ 隐私政策》后再" + (authSheet.mode === "login" ? "登录" : "注册")
+            return
+        }
         var ok = false
         if (authSheet.mode === "login")
             ok = accountBridge.login(authSheet.authAccount, authSheet.authPassword, authSheet.authRemember)
@@ -57,7 +64,8 @@ Item {
     }
 
     function chooseAvatar() {
-        avatarDialog.open()
+        // 访问本地相册 / 文件前先弹出目的与范围提示，用户明确同意后才打开系统选择器
+        avatarConsentSheet.open()
     }
 
     FileDialog {
@@ -542,6 +550,7 @@ Item {
         property string authEmail: ""
         property string authPassword: ""
         property bool authRemember: true
+        property bool authAgreed: false
         property string errorText: ""
         title: authSheet.mode === "login" ? "登录账号" : "注册新账号"
 
@@ -686,6 +695,76 @@ Item {
             }
         }
 
+        // 隐私政策勾选：默认不勾选，必须用户主动勾选后才能登录 / 注册
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: agreeRow.implicitHeight + 16
+            radius: 10
+            color: page.theme.fieldBase
+            border.width: 1
+            border.color: authSheet.authAgreed ? page.theme.primary : page.theme.fieldBorder
+
+            RowLayout {
+                id: agreeRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+                    radius: 5
+                    color: authSheet.authAgreed ? page.theme.primary : "transparent"
+                    border.width: 1.5
+                    border.color: authSheet.authAgreed ? page.theme.primary : page.theme.textCategory
+
+                    AppIcon {
+                        anchors.centerIn: parent
+                        visible: authSheet.authAgreed
+                        name: "check"
+                        size: 13
+                        color: page.theme.primaryText
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            authSheet.authAgreed = !authSheet.authAgreed
+                            authSheet.errorText = ""
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "我已阅读并同意《WA+ 隐私政策》"
+                    color: page.theme.textPrimary
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            authSheet.authAgreed = !authSheet.authAgreed
+                            authSheet.errorText = ""
+                        }
+                    }
+                }
+
+                Text {
+                    text: "查看 ›"
+                    color: page.theme.primary
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Qt.openUrlExternally(settingsBridge.privacyPolicyUrl)
+                    }
+                }
+            }
+        }
+
         Text {
             visible: authSheet.errorText.length > 0
             Layout.fillWidth: true
@@ -711,6 +790,7 @@ Item {
             ElaButton {
                 theme: page.theme
                 primary: true
+                enabled: authSheet.authAgreed
                 text: authSheet.mode === "login" ? "登录" : "注册并登录"
                 onClicked: page.submitAuth()
             }
@@ -828,6 +908,60 @@ Item {
         }
     }
 
+    // ---------------- 更换头像：访问本地相册 / 文件前的明示提示 ----------------
+    BottomSheet {
+        id: avatarConsentSheet
+        theme: page.theme
+        title: "访问本地图片用于设置头像"
+
+        Text {
+            Layout.fillWidth: true
+            text: "• 处理目的：仅用于将您选择的图片设置为当前账号的本地头像。\n"
+                + "• 处理方式：通过系统图片选择器由您主动挑选一张图片，本应用仅读取您选中的这一张图片，并在设备本地裁剪为 256×256 方形头像保存。\n"
+                + "• 处理范围：不浏览、不读取相册或本地文件中的其他图片，不申请读取整个相册 / 存储的权限，不上传、不共享。\n"
+                + "• 您可以随时拒绝或取消；拒绝后仅无法更换头像，不影响其他功能。"
+            color: page.theme.textPrimary
+            font.pixelSize: 13
+            lineHeight: 1.55
+            wrapMode: Text.Wrap
+        }
+        Text {
+            Layout.fillWidth: true
+            text: "更多说明请查看《WA+ 隐私政策》"
+            color: page.theme.primary
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Qt.openUrlExternally(settingsBridge.privacyPolicyUrl)
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Layout.topMargin: 4
+            Layout.bottomMargin: 6
+
+            Item { Layout.fillWidth: true }
+            ElaButton {
+                theme: page.theme
+                primary: false
+                text: "取消"
+                onClicked: avatarConsentSheet.close()
+            }
+            ElaButton {
+                theme: page.theme
+                primary: true
+                text: "同意并选择图片"
+                onClicked: {
+                    avatarConsentSheet.close()
+                    avatarDialog.open()
+                }
+            }
+        }
+    }
+
     // ---------------- 清空确认抽屉 ----------------
     BottomSheet {
         id: clearSheet
@@ -885,9 +1019,11 @@ Item {
         readonly property string codeRxFull: settingsBridge.manualCode("rx_full")
         readonly property string codeTxFireWater: settingsBridge.manualCode("tx_firewater")
         readonly property string codeTxKeyValue: settingsBridge.manualCode("tx_keyvalue")
+        readonly property string codeTxVideo: settingsBridge.manualCode("tx_video")
+        readonly property string codeTxAudio: settingsBridge.manualCode("tx_audio")
         readonly property string codeTxFull: settingsBridge.manualCode("tx_full")
         readonly property var tabsRx: ["协议速查", "按键 / 滑条", "手柄组合帧", "完整接收框架"]
-        readonly property var tabsTx: ["上传格式速查", "FireWater 多通道", "KeyValue 键值对", "完整发送框架"]
+        readonly property var tabsTx: ["上传格式速查", "FireWater 多通道", "KeyValue 键值对", "实时视频 / 音频", "完整发送框架"]
 
         function open() {
             manualView.category = 0
@@ -897,6 +1033,10 @@ Item {
         }
         function showCopied() {
             manualView.toastText = "已复制到剪贴板"
+            copyToastTimer.restart()
+        }
+        function showCopyDenied() {
+            manualView.toastText = accountBridge.loggedIn ? "复制失败，请稍后重试" : "请先在「设置」登录后再一键复制"
             copyToastTimer.restart()
         }
 
@@ -1237,6 +1377,7 @@ Item {
                             title: "Ywa_ProtocolRxControls.c · 按键与滑动条解析"
                             code: manualView.codeRxControls
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
 
@@ -1281,6 +1422,7 @@ Item {
                             title: "Ywa_ProtocolRxGamepad.c · 摇杆 + 技能组合帧解析"
                             code: manualView.codeRxGamepad
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
 
@@ -1325,6 +1467,7 @@ Item {
                             title: "Ywa_ProtocolRxFull.c · 完整行缓冲与统一分发"
                             code: manualView.codeRxFull
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
 
@@ -1360,7 +1503,7 @@ Item {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "下位机通过同一个 TCP / UDP / 蓝牙 SPP / 串口链路，把传感器或状态数据以 UTF-8 纯文本行上传。上位机按 '\\n' 切帧并自动去掉尾部 '\\r'，所以每帧务必以 \\r\\n 结尾；建议发送周期 20~100ms（10~50Hz）。"
+                                    text: "下位机通过同一个 TCP / UDP / 蓝牙 SPP / 串口链路，把传感器或状态数据以 UTF-8 纯文本行上传。上位机按 '\\n' 切帧并自动去掉尾部 '\\r'，所以每帧务必以 \\r\\n 结尾；建议发送周期 20~100ms（10~50Hz）。\n实时视频 / 音频属于二进制帧，不按文本行解析：TCP 统一为 [4 字节大端长度 + 负载]，视频负载为完整 JPEG（FF D8 开头），音频负载为 YAUD 包；UDP 视频用 'YV' 10 字节分片头，UDP 音频直接发一个 YAUD 数据报。详见「实时视频 / 音频」章节。"
                                     color: page.theme.textSecondary
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
@@ -1505,6 +1648,7 @@ Item {
                             title: "Ywa_ProtocolTxFireWater.c · 多通道数值帧上传"
                             code: manualView.codeTxFireWater
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
 
@@ -1549,12 +1693,91 @@ Item {
                             title: "Ywa_ProtocolTxKeyValue.c · 键值对通道帧上传"
                             code: manualView.codeTxKeyValue
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
 
-                    // ===== 发送类 3. 完整上传调度框架 =====
+                    // ===== 发送类 3. 实时视频 / 音频上传（二进制帧） =====
                     ColumnLayout {
                         visible: manualView.category === 1 && manualView.section === 3
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            radius: page.theme.radiusLarge
+                            color: page.theme.cardBase
+                            border.width: 1
+                            border.color: page.theme.cardBorder
+                            implicitHeight: txVideoIntro.implicitHeight + 28
+
+                            ColumnLayout {
+                                id: txVideoIntro
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "一、实时视频 / 音频上传协议（下位机 → 手机 / PC）"
+                                    color: page.theme.primary
+                                    font.pixelSize: 14
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "手机端在调试页进入「手柄控制台」后点击顶栏「视频」「声音」即可接收（同一套协议电脑端实时视频页 / 音频播放同样识别）。下位机只需把采集到的 JPEG 与 PCM 按下面格式发出："
+                                    color: page.theme.textSecondary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.4
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "· TCP / TCP 服务端：每帧 = [4 字节大端长度 len] + [负载 len 字节]。\n"
+                                        + "  – 视频负载：完整 JPEG（FF D8 开头、FF D9 结尾），单帧 ≤ 8MB，建议 10~20 fps；\n"
+                                        + "  – 音频负载：YAUD 包（见下），建议每 20~40ms 发一包。\n"
+                                        + "· UDP 视频：每个数据报 = 'Y''V' + 帧序号(4B 大端) + 分片序号(2B 大端) + 分片总数(2B 大端) + 分片数据，单片载荷 ≤ 1200 字节；分片对象是完整 TCP 帧包（含 4 字节长度头），接收端按帧序号重组。\n"
+                                        + "· UDP 音频：直接把一个完整 YAUD 包作为一个数据报发出，不需要分片。\n"
+                                        + "· YAUD 音频包 = 'Y''A''U''D'(4B) + 采样率(4B 大端，如 16000) + 声道数(1B，1/2) + 采样格式(1B) + PCM 数据。采样格式按 Qt6 QAudioFormat::SampleFormat：1=UInt8，2=Int16（最常用），4=Float32（Android 不支持 Int32=3）。\n"
+                                        + "· 注意：视频 / 音频是二进制数据，不要混入文本行解析；手机端「画质」档位只影响本机解码缩放，不改变下位机上传分辨率。"
+                                    color: page.theme.textPrimary
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    lineHeight: 1.5
+                                }
+                            }
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolTxVideo.c · JPEG 视频帧 TCP 长度帧 / UDP YV 分片上传"
+                            code: manualView.codeTxVideo
+                            onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
+                        }
+
+                        ManualCodeBlock {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            theme: page.theme
+                            title: "Ywa_ProtocolTxAudio.c · YAUD PCM 音频包封装与上传"
+                            code: manualView.codeTxAudio
+                            onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
+                        }
+                    }
+
+                    // ===== 发送类 4. 完整上传调度框架 =====
+                    ColumnLayout {
+                        visible: manualView.category === 1 && manualView.section === 4
                         Layout.fillWidth: true
                         spacing: 12
 
@@ -1576,7 +1799,7 @@ Item {
                                 anchors.margins: 14
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "一份代码同时支持两种上传格式，运行期用 Ywa_TxFullSetFormat() 切换，并带周期节流、成功帧数与失败帧数统计；可与「接收类」的 Ywa_ProtocolRxFull.c 并存，组成完整双向调试系统。"
+                                    text: "一份代码同时支持两种文本上传格式，运行期用 Ywa_TxFullSetFormat() 切换，并带周期节流、成功帧数与失败帧数统计；可与「接收类」的 Ywa_ProtocolRxFull.c 并存，组成完整双向调试系统。"
                                     color: page.theme.textSecondary
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
@@ -1593,6 +1816,7 @@ Item {
                             title: "Ywa_ProtocolTxFull.c · 完整上传调度框架"
                             code: manualView.codeTxFull
                             onCopied: manualView.showCopied()
+                            onCopyDenied: manualView.showCopyDenied()
                         }
                     }
                 }

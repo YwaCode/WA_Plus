@@ -15,6 +15,8 @@ class Ywa_MobileSettings : public QObject
     Q_OBJECT
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(bool privacyAccepted READ privacyAccepted NOTIFY privacyAcceptedChanged)
+    // 当前登录状态（由 main.cpp 与 Ywa_MobileAccount 同步）：一键复制需先登录
+    Q_PROPERTY(bool loggedIn READ loggedIn WRITE setLoggedIn NOTIFY loggedInChanged)
     Q_PROPERTY(QString privacyPolicyUrl READ privacyPolicyUrl CONSTANT)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
 
@@ -24,6 +26,8 @@ public:
     bool darkMode() const { return _darkMode; }
     void setDarkMode(bool dark);
     bool privacyAccepted() const;
+    bool loggedIn() const { return _loggedIn; }
+    void setLoggedIn(bool loggedIn);
     QString privacyPolicyUrl() const;
     QString appVersion() const;
 
@@ -35,16 +39,19 @@ public:
 
     // 用户使用手册：读取下位机 C 协议代码模板（key 限白名单），并支持一键复制到系统剪贴板（仅写入）
     Q_INVOKABLE QString manualCode(const QString& key) const;
+    // 一键复制：需同时满足「已同意隐私政策」且「已登录」，只写不读
     Q_INVOKABLE bool copyText(const QString& text);
 
 Q_SIGNALS:
     void darkModeChanged();
     void privacyAcceptedChanged();
+    void loggedInChanged();
     void clearRequested();
 
 private:
     bool _darkMode{false};
     bool _privacyAccepted{false};
+    bool _loggedIn{false};
 };
 
 #endif // YWA_MOBILESETTINGS_H

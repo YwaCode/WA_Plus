@@ -11,6 +11,8 @@
         <file alias="manual/Ywa_ProtocolRxFull.c">resources/manual/Ywa_ProtocolRxFull.c</file>
         <file alias="manual/Ywa_ProtocolTxFireWater.c">resources/manual/Ywa_ProtocolTxFireWater.c</file>
         <file alias="manual/Ywa_ProtocolTxKeyValue.c">resources/manual/Ywa_ProtocolTxKeyValue.c</file>
+        <file alias="manual/Ywa_ProtocolTxVideo.c">resources/manual/Ywa_ProtocolTxVideo.c</file>
+        <file alias="manual/Ywa_ProtocolTxAudio.c">resources/manual/Ywa_ProtocolTxAudio.c</file>
         <file alias="manual/Ywa_ProtocolTxFull.c">resources/manual/Ywa_ProtocolTxFull.c</file>
     </qresource>
 </RCC>

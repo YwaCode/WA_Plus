@@ -202,16 +202,17 @@ void Ywa_MobileAudioThread::run()
             | static_cast<quint32>(bytes[7]);
         const int channels = static_cast<int>(bytes[8]);
         const int sampleFormat = static_cast<int>(bytes[9]);
-        // Qt QAudioFormat::SampleFormat：0=UInt8 / 1=Int16 / 2=Int32 / 3=Float
-        // Android AudioFormat：ENCODING_PCM_8BIT=3 / ENCODING_PCM_16BIT=2 / ENCODING_PCM_FLOAT=4
+        // Qt6 QAudioFormat::SampleFormat：1=UInt8 / 2=Int16 / 3=Int32 / 4=Float（0=Unknown）
+        // 与下位机手册 Ywa_ProtocolTxAudio.c 一致；Android AudioFormat：
+        // ENCODING_PCM_8BIT=3 / ENCODING_PCM_16BIT=2 / ENCODING_PCM_FLOAT=4
         int encoding = 0;
         int bytesPerSample = 0;
         switch (sampleFormat)
         {
-        case 0: encoding = 3; bytesPerSample = 1; break;
-        case 1: encoding = 2; bytesPerSample = 2; break;
-        case 3: encoding = 4; bytesPerSample = 4; break;
-        default: return; // 暂不支持 Int32 等采样格式
+        case 1: encoding = 3; bytesPerSample = 1; break;
+        case 2: encoding = 2; bytesPerSample = 2; break;
+        case 4: encoding = 4; bytesPerSample = 4; break;
+        default: return; // Int32 等采样格式 Android AudioTrack 不支持，丢弃该包
         }
         if (sampleRate == 0 || channels <= 0 || channels > 2)
         {
