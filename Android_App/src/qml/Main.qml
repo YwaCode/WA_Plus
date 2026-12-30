@@ -164,6 +164,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 8
                     readOnly: true
+                    textFormat: TextEdit.MarkdownText
                     text: updateBridge.releaseNotes
                     color: window.appTheme.textPrimary
                     font.pixelSize: 12

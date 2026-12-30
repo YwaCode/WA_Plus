@@ -323,11 +323,15 @@ void Ywa_UpdateManager::downloadAndInstall()
     QJniObject filesDirObj = context.callObjectMethod("getFilesDir", "()Ljava/io/File;");
     const QString filesDir = filesDirObj.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString();
     dirPath = QDir(filesDir).filePath(QStringLiteral("updates"));
-    // 清理历史更新包，避免占用存储空间
+    // 清理非当前目标的历史更新包，保留当前版本缓存以便权限开启后直接复用
     const QDir updateDir(dirPath);
+    const QString targetApkName = QFileInfo(_assetName).fileName();
     for (const QFileInfo& old : updateDir.entryInfoList(QStringList() << QStringLiteral("*.apk"), QDir::Files))
     {
-        QFile::remove(old.absoluteFilePath());
+        if (old.fileName() != targetApkName)
+        {
+            QFile::remove(old.absoluteFilePath());
+        }
     }
 #else
     dirPath = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
@@ -343,6 +347,15 @@ void Ywa_UpdateManager::downloadAndInstall()
     // 仅保留纯文件名，防止路径拼接风险
     const QString safeName = QFileInfo(_assetName).fileName();
     const QString filePath = QDir(dirPath).filePath(safeName);
+
+    // 若本地已有大小与 Release 完全一致的安装包（例如开启安装权限后返回重试），直接安装无需重复下载
+    if (_assetSize > 0 && QFileInfo(filePath).size() == _assetSize)
+    {
+        qInfo().noquote() << QStringLiteral("[YwaUpdate] Reuse cached package: %1").arg(filePath);
+        installPackageFile(filePath);
+        return;
+    }
+
     QFile::remove(filePath);
 
     auto* file = new QFile(filePath, this);
@@ -414,56 +427,75 @@ void Ywa_UpdateManager::downloadAndInstall()
             return;
         }
 
-        if (!QFileInfo::exists(savedPath) || QFileInfo(savedPath).size() <= 0)
+        const qint64 fileSize = QFileInfo(savedPath).size();
+        if (!QFileInfo::exists(savedPath) || fileSize <= 0)
         {
             QFile::remove(savedPath);
             emit downloadFinished(false, QStringLiteral("下载的安装包无效，请前往下载页重试"));
             return;
         }
 
+        setProgress(100);
+
 #ifdef Q_OS_ANDROID
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        const QJniObject pathJni = QJniObject::fromString(savedPath);
-        const jint installResult = QJniObject::callStaticMethod<jint>(
-            "org/qtproject/qt/android/YwaPackageInstaller",
-            "installApk",
-            "(Landroid/app/Activity;Ljava/lang/String;)I",
-            activity.object<jobject>(),
-            pathJni.object<jstring>());
-        if (installResult == 1)
-        {
-            setStatusText(QStringLiteral("安装包已下载，等待系统安装确认"));
-            emit downloadFinished(true, QStringLiteral("已调起系统安装界面，请点击「安装」完成覆盖更新"));
-        }
-        else if (installResult == 2)
-        {
-            setStatusText(QStringLiteral("请开启「允许安装未知来源应用」权限"));
-            emit downloadFinished(true, QStringLiteral("已打开系统权限设置页，请允许安装未知来源应用后，再点击「立即更新」"));
-        }
-        else
-        {
-            setStatusText(QStringLiteral("无法调起系统安装器"));
-            emit downloadFinished(false, QStringLiteral("无法启动系统安装器，请点击「前往下载页」使用浏览器下载安装"));
-        }
+        setStatusText(QStringLiteral("安装包已下载，正在准备安装…"));
+        qInfo().noquote() << QStringLiteral("[YwaUpdate] APK downloaded: %1 (%2 bytes), launching installer on next loop")
+                                 .arg(savedPath).arg(fileSize);
+        // 放到下一轮事件循环执行：让界面先完成 100% 进度刷新，避免阻塞在 finished 回调中
+        QTimer::singleShot(0, this, [this, savedPath]() {
+            installPackageFile(savedPath);
+        });
 #else
-        // Inno Setup 支持 /SILENT 静默安装（显示安装进度条）与 /CLOSEAPPLICATIONS 自动关闭占用程序
-        const bool started = QProcess::startDetached(
-            savedPath, QStringList() << QStringLiteral("/SILENT") << QStringLiteral("/NORESTART")
-                                     << QStringLiteral("/CLOSEAPPLICATIONS"));
-        if (started)
-        {
-            setStatusText(QStringLiteral("已启动安装程序，软件即将退出以完成更新"));
-            emit downloadFinished(true, QStringLiteral("安装程序已启动，软件将自动退出并完成升级"));
-            QTimer::singleShot(1200, qApp, &QCoreApplication::quit);
-        }
-        else
-        {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(savedPath));
-            setStatusText(QStringLiteral("已下载完成，请手动运行安装包"));
-            emit downloadFinished(true, QStringLiteral("安装包已下载到临时目录，请手动运行完成安装"));
-        }
+        installPackageFile(savedPath);
 #endif
     });
+}
+
+void Ywa_UpdateManager::installPackageFile(const QString& filePath)
+{
+#ifdef Q_OS_ANDROID
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    const QJniObject pathJni = QJniObject::fromString(filePath);
+    const jint installResult = QJniObject::callStaticMethod<jint>(
+        "org/qtproject/qt/android/YwaPackageInstaller",
+        "installApk",
+        "(Landroid/content/Context;Ljava/lang/String;)I",
+        context.object<jobject>(),
+        pathJni.object<jstring>());
+    qInfo().noquote() << QStringLiteral("[YwaUpdate] installApk returned %1").arg(installResult);
+    if (installResult == 1)
+    {
+        setStatusText(QStringLiteral("安装包已下载，等待系统安装确认"));
+        emit downloadFinished(true, QStringLiteral("已调起系统安装界面，请点击「安装」完成覆盖更新"));
+    }
+    else if (installResult == 2)
+    {
+        setStatusText(QStringLiteral("请开启「允许安装未知来源应用」权限"));
+        emit downloadFinished(true, QStringLiteral("已打开系统权限设置页，请允许安装未知来源应用后，再点击「立即更新」"));
+    }
+    else
+    {
+        setStatusText(QStringLiteral("无法调起系统安装器"));
+        emit downloadFinished(false, QStringLiteral("无法启动系统安装器，请点击「前往下载页」使用浏览器下载安装"));
+    }
+#else
+    // Inno Setup 支持 /SILENT 静默安装（显示安装进度条）与 /CLOSEAPPLICATIONS 自动关闭占用程序
+    const bool started = QProcess::startDetached(
+        filePath, QStringList() << QStringLiteral("/SILENT") << QStringLiteral("/NORESTART")
+                                << QStringLiteral("/CLOSEAPPLICATIONS"));
+    if (started)
+    {
+        setStatusText(QStringLiteral("已启动安装程序，软件即将退出以完成更新"));
+        emit downloadFinished(true, QStringLiteral("安装程序已启动，软件将自动退出并完成升级"));
+        QTimer::singleShot(1200, qApp, &QCoreApplication::quit);
+    }
+    else
+    {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(filePath));
+        setStatusText(QStringLiteral("已下载完成，请手动运行安装包"));
+        emit downloadFinished(true, QStringLiteral("安装包已下载到临时目录，请手动运行完成安装"));
+    }
+#endif
 }
 
 void Ywa_UpdateManager::finishDownloadCleanup()

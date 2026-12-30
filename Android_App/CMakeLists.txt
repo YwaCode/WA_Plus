@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 # 安卓端工程（WA+ Mobile）：独立于 Windows_App 的 CMake 工程，
 # 通过显式引用 Windows_App/Function 的跨平台业务类实现代码复用。
-project(WA_Mobile VERSION 1.0.1 LANGUAGES CXX)
+project(WA_Mobile VERSION 1.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -138,7 +138,7 @@ qt_add_qml_module(WA_Mobile
 # ---------------------------------------------------------------- 安卓打包配置
 # 目标 SDK 版本与本机 Android SDK 已安装的 platforms/android-35 对齐，避免 Gradle 找不到对应平台
 # versionCode 必须是正整数且每次上架递增；versionName 为应用商店展示给用户的版本字符串
-set(QT_ANDROID_VERSION_CODE "5" CACHE STRING "Android versionCode（每次发布递增的整数）")
+set(QT_ANDROID_VERSION_CODE "6" CACHE STRING "Android versionCode（每次发布递增的整数）")
 set(QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}" CACHE STRING "Android versionName（展示用版本名）")
 set_target_properties(WA_Mobile PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"

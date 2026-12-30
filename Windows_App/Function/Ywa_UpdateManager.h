@@ -79,6 +79,7 @@ private:
     void setProgress(int value);
     QNetworkRequest buildRequest(const QString& url) const;
     void finishDownloadCleanup();
+    void installPackageFile(const QString& filePath);
 
     QNetworkAccessManager* _network{nullptr};
     QNetworkReply* _checkReply{nullptr};
