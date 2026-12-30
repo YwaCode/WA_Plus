@@ -22,6 +22,7 @@ Windows 与 Android 端共用 `Ywa_UpdateManager` 版本检测服务（业务层
   - **稍后提醒** 或 **忽略此版本**（记录到 QSettings，该版本不再自动弹窗打扰）；
   - 也可点击「前往下载页」通过浏览器下载。
 - **Android**：在用户同意《隐私政策》后才发起联网检测（符合隐私合规要求），支持自动检测与设置页手动「检查更新」。发现新版本弹出底部抽屉展示更新日志，选择「立即更新」后在应用内下载签名 APK（保存在私有 `files/updates/` 目录），通过 `FileProvider` 调起系统安装器覆盖安装（首次需开启「允许安装未知来源应用」权限），同样支持「忽略此版本」或浏览器下载。
+- **HTTPS 支持**：安卓包内置 OpenSSL 3（`Android_App/android/src/jniLibs/arm64-v8a/` 下的 `libcrypto_3.so`、`libssl_3.so`，在 `build.gradle` 的 `jniLibs.srcDirs` 声明，来源于 Qt 官方文档推荐的 `KDAB/android_openssl`，许可证见 `Android_App/third_party/OpenSSL_android/LICENSE.txt`），Qt Creator 直接编译打包也会自动包含。
 
 ## 功能概览（Windows 桌面端）
 

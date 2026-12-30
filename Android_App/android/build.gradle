@@ -55,7 +55,8 @@ android {
             resources.srcDirs = ['resources']
             renderscript.srcDirs = ['src']
             assets.srcDirs = ['assets']
-            jniLibs.srcDirs = ['libs']
+            // src/jniLibs 用于打包 OpenSSL 3（libcrypto_3.so / libssl_3.so），libs 会被 androiddeployqt 重建清空
+            jniLibs.srcDirs = ['libs', 'src/jniLibs']
        }
     }
 

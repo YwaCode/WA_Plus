@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 # 顶层工程：统一管理 Lcoalsource（动态库）与 Windows_App（可执行程序）
-project(WA+ VERSION 1.0.0 LANGUAGES CXX)
+project(WA+ VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
