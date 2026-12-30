@@ -3,8 +3,14 @@
 """WA+ Mobile 一键发布打包脚本（自动生成/读取签名证书，输出已签名的 Release APK，专注国内平台上架）。
 
 用法示例：
-    python Android_App/scripts/package_release.py                     # 打 arm64-v8a 签名 APK
-    python Android_App/scripts/package_release.py --version-code 2 --version-name 1.0.1
+    python Android_App/scripts/package_release.py                     # 按 CMakeLists 工程版本（当前 1.0.0）打包
+    python Android_App/scripts/package_release.py --version-code 5 --version-name 1.0.1
+
+版本号约定（保持内容与版本一致）：
+    - versionName 默认直接读取 Android_App/CMakeLists.txt 中 project(WA_Mobile VERSION x.y.z)，
+      与 APK 文件名、安装包 manifest 及应用内「关于」显示同源；
+    - versionCode 默认 4（1.0.0 首发版，延续此前测试版 0.1.1/versionCode 3 递增，可覆盖安装），
+      之后每次对外发布必须手动 +1。
 
 证书与密码保存在 Android_App/android/keystore/ 下（已加入 .gitignore，不会提交到 GitHub）。
 务必自行备份 wa_plus_release.jks 与 signing.properties！丢失后无法以同一签名覆盖更新已发布应用。
@@ -32,6 +38,18 @@ KEYSTORE_PATH = KEYSTORE_DIR / "wa_plus_release.jks"
 SIGNING_PROPS = KEYSTORE_DIR / "signing.properties"
 OUTPUT_DIR = ANDROID_DIR / "bin"
 ICON_PATH = ANDROID_DIR / "resources" / "icons" / "WA.ico"
+DEFAULT_VERSION_CODE = "4"
+
+
+def read_project_version():
+    """读取 CMakeLists.txt 中的 project(WA_Mobile VERSION x.y.z)，作为唯一版本来源。"""
+    import re
+    cmake_file = ANDROID_DIR / "CMakeLists.txt"
+    match = re.search(r"project\s*\(\s*WA_Mobile\s+VERSION\s+([0-9]+(?:\.[0-9]+)*)",
+                      cmake_file.read_text(encoding="utf-8"))
+    if not match:
+        raise RuntimeError(f"无法从 {cmake_file} 读取 project VERSION")
+    return match.group(1)
 
 
 def first_existing(paths):
@@ -161,11 +179,16 @@ def apply_apk_file_icon(ico_path):
 def main():
     parser = argparse.ArgumentParser(description="WA+ Mobile Release 签名打包")
     parser.add_argument("--abi", default="arm64-v8a", help="目标 ABI（默认 arm64-v8a）")
-    parser.add_argument("--version-code", default="1", help="整数版本号，每次上架递增（默认 1）")
-    parser.add_argument("--version-name", default="0.1.0", help="展示版本名（默认 0.1.0）")
+    parser.add_argument("--version-code", default=DEFAULT_VERSION_CODE,
+                        help=f"整数版本号，每次对外发布递增（默认 {DEFAULT_VERSION_CODE}，对应 1.0.0）")
+    parser.add_argument("--version-name", default=None,
+                        help="展示版本名（默认读取 CMakeLists 的 PROJECT_VERSION）")
     parser.add_argument("-j", "--jobs", default="8", help="编译并行数（默认 8）")
     parser.add_argument("--no-file-icon", action="store_true", help="不修改 Windows 的 .apk 文件图标关联")
     args = parser.parse_args()
+    if not args.version_name:
+        args.version_name = read_project_version()
+    print(f"[版本] versionName={args.version_name}  versionCode={args.version_code}")
 
     env, paths = detect_env()
     props = ensure_keystore(env, paths)

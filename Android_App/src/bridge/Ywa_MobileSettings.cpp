@@ -78,7 +78,12 @@ void Ywa_MobileSettings::acceptPrivacy()
 
 QString Ywa_MobileSettings::appVersion() const
 {
-    return QStringLiteral("0.1.0");
+    // 由 CMake 的 PROJECT_VERSION 注入，与安装包 versionName 保持一致
+#ifdef YWA_APP_VERSION
+    return QStringLiteral(YWA_APP_VERSION);
+#else
+    return QStringLiteral("1.0.0");
+#endif
 }
 
 void Ywa_MobileSettings::clearLocalData()
