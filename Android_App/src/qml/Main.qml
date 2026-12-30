@@ -17,7 +17,7 @@ ApplicationWindow {
     minimumWidth: 320
     minimumHeight: 320
     title: "WA+"
-    color: theme.windowBase
+    color: window.appTheme.windowBase
 
     // 当前页索引：SwipeView 滑动与底部导航点击双向同步
     property int currentPage: 0
@@ -28,6 +28,8 @@ ApplicationWindow {
     readonly property int bottomInset: systemBridge.navigationBarHeight
 
     Theme { id: theme }
+    // 供 Loader 内延迟实例化的页面显式引用主题（Theme 是子对象 id，不是 window 的属性）
+    readonly property QtObject appTheme: theme
 
     function openGamepad() {
         window.gamepadVisible = true
@@ -41,39 +43,52 @@ ApplicationWindow {
         systemBridge.exitGamepadMode()
     }
 
-    SwipeView {
-        id: swipeView
+    // 隐私政策同意前不实例化任何业务页面与文本输入控件：
+    // Android 上 TextField / TextInput（selectByMouse）初始化会经 QtEditText / QtClipboardManager
+    // 查询系统剪贴板（getPrimaryClipDescription / getPrimaryClip），
+    // 为避免「未经用户同意收集剪贴板信息」，所有业务 UI 延迟到用户点击「同意并继续」后加载。
+    Loader {
         anchors.fill: parent
-        anchors.topMargin: window.topInset + 8
-        interactive: !window.gamepadVisible
-        currentIndex: window.currentPage
-        onCurrentIndexChanged: window.currentPage = currentIndex
+        active: settingsBridge.privacyAccepted && !window.gamepadVisible
+        sourceComponent: Component {
+            SwipeView {
+                id: swipeView
+                anchors.fill: parent
+                anchors.topMargin: window.topInset + 8
+                interactive: true
+                currentIndex: window.currentPage
+                onCurrentIndexChanged: window.currentPage = currentIndex
 
-        CommPage { theme: theme }
-        DebugPage {
-            theme: theme
-            onRequestGamepad: window.openGamepad()
+                CommPage { theme: window.appTheme }
+                DebugPage {
+                    theme: window.appTheme
+                    onRequestGamepad: window.openGamepad()
+                }
+                SettingsPage { theme: window.appTheme }
+            }
         }
-        SettingsPage { theme: theme }
     }
 
-    // 全屏横屏手柄 HUD：盖住 SwipeView，配合 footer 隐藏占满整个窗口
-    GamepadPad {
-        id: gamepadScreen
+    // 全屏横屏手柄 HUD：仅在同意隐私政策且进入手柄模式后实例化（内含文本输入控件）
+    Loader {
         anchors.fill: parent
         z: 50
-        theme: theme
-        fullscreenMode: true
-        visible: window.gamepadVisible
-        enabled: window.gamepadVisible
-        focus: window.gamepadVisible
-        onRequestExit: window.closeGamepad()
+        active: settingsBridge.privacyAccepted && window.gamepadVisible
+        sourceComponent: Component {
+            GamepadPad {
+                anchors.fill: parent
+                theme: window.appTheme
+                fullscreenMode: true
+                focus: true
+                onRequestExit: window.closeGamepad()
 
-        Keys.onReleased: function(event) {
-            if (event.key === Qt.Key_Back)
-            {
-                event.accepted = true
-                window.closeGamepad()
+                Keys.onReleased: function(event) {
+                    if (event.key === Qt.Key_Back)
+                    {
+                        event.accepted = true
+                        window.closeGamepad()
+                    }
+                }
             }
         }
     }
@@ -85,81 +100,88 @@ ApplicationWindow {
         theme: theme
     }
 
-    footer: Item {
-        visible: !window.gamepadVisible && settingsBridge.privacyAccepted
+    // 同意隐私政策前不实例化底部导航（含图标与文字渲染），与主界面一并延迟加载
+    footer: Loader {
+        active: settingsBridge.privacyAccepted && !window.gamepadVisible
         height: 80 + window.bottomInset
         width: parent ? parent.width : 0
 
-        Rectangle {
-            id: navCard
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
-            anchors.bottomMargin: 12 + window.bottomInset
-            height: 62
-            radius: 31
-            color: theme.navBar
-            border.width: 1
-            border.color: theme.cardBorder
-
-            RowLayout {
-                id: navRow
+        sourceComponent: Component {
+            Item {
                 anchors.fill: parent
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                anchors.topMargin: 5
-                anchors.bottomMargin: 5
-                spacing: 0
 
-                Repeater {
-                    model: [
-                        { icon: "chat", label: "通信" },
-                        { icon: "pulse", label: "调试" },
-                        { icon: "user", label: "设置" }
-                    ]
+                Rectangle {
+                    id: navCard
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
+                    anchors.bottomMargin: 12 + window.bottomInset
+                    height: 62
+                    radius: 31
+                    color: window.appTheme.navBar
+                    border.width: 1
+                    border.color: window.appTheme.cardBorder
 
-                    delegate: Item {
-                        id: navItem
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        readonly property bool active: window.currentPage === index
+                    RowLayout {
+                        id: navRow
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        anchors.topMargin: 5
+                        anchors.bottomMargin: 5
+                        spacing: 0
 
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 1
+                        Repeater {
+                            model: [
+                                { icon: "chat", label: "通信" },
+                                { icon: "pulse", label: "调试" },
+                                { icon: "user", label: "设置" }
+                            ]
 
-                            Rectangle {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 46
-                                Layout.preferredHeight: 28
-                                radius: 14
-                                color: navItem.active ? theme.primarySoft : "transparent"
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                            delegate: Item {
+                                id: navItem
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                readonly property bool active: window.currentPage === index
 
-                                AppIcon {
+                                ColumnLayout {
                                     anchors.centerIn: parent
-                                    name: modelData.icon
-                                    size: 18
-                                    color: navItem.active ? theme.primary : theme.textCategory
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                    spacing: 1
+
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 28
+                                        radius: 14
+                                        color: navItem.active ? window.appTheme.primarySoft : "transparent"
+                                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                                        AppIcon {
+                                            anchors.centerIn: parent
+                                            name: modelData.icon
+                                            size: 18
+                                            color: navItem.active ? window.appTheme.primary : window.appTheme.textCategory
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: modelData.label
+                                        color: navItem.active ? window.appTheme.primary : window.appTheme.textSecondary
+                                        font.pixelSize: 11
+                                        font.weight: navItem.active ? Font.DemiBold : Font.Normal
+                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: window.currentPage = index
                                 }
                             }
-
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: modelData.label
-                                color: navItem.active ? theme.primary : theme.textSecondary
-                                font.pixelSize: 11
-                                font.weight: navItem.active ? Font.DemiBold : Font.Normal
-                                Behavior on color { ColorAnimation { duration: 120 } }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: window.currentPage = index
                         }
                     }
                 }
