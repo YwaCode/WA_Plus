@@ -382,6 +382,52 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
+                        implicitHeight: 52
+                        color: "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 10
+
+                            Text {
+                                text: "检查更新"
+                                color: page.theme.primary
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: updateBridge.checking ? "检查中…" : updateBridge.statusText
+                                color: page.theme.textSecondary
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                text: "›"
+                                color: page.theme.primary
+                                font.pixelSize: 16
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !updateBridge.checking
+                            onClicked: updateBridge.checkNow()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 14
+                        Layout.rightMargin: 14
+                        Layout.preferredHeight: 1
+                        color: page.theme.divider
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
                         implicitHeight: 50
                         color: "transparent"
 

@@ -46,6 +46,8 @@ set(YWA_SHARED_FUNCTION_SOURCES
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_DebugDataEngine.h"
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_BluetoothManager.cpp"
     "${YWA_SHARED_FUNCTION_DIR}/Ywa_BluetoothManager.h"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_UpdateManager.cpp"
+    "${YWA_SHARED_FUNCTION_DIR}/Ywa_UpdateManager.h"
 )
 
 # ---------------------------------------------------------------- 主程序

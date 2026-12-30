@@ -7,6 +7,8 @@
     <!-- 通信助手：网络权限（TCP 客户端 / TCP 服务端 / UDP） -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 应用内版本更新：仅在用户主动确认更新并下载 APK 后调起系统安装器 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 蓝牙（经典 SPP / RFCOMM）：Android 12+ 使用 BLUETOOTH_SCAN / BLUETOOTH_CONNECT，旧版本使用传统蓝牙与定位权限 -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />

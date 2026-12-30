@@ -76,3 +76,7 @@ output/
 
 # WorkBuddy 会话临时文件（本地生成，不纳入仓库）
 .wbapp_*.genie
+
+# 本地打包输出与安装包目录（安装包通过 GitHub Releases 分发，不纳入代码仓库）
+发布安装包文件/
+installer/Output/

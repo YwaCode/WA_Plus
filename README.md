@@ -2,6 +2,27 @@
 
 WA+ 是一款跨平台的通信调试与视觉工具软件。Windows 桌面端基于 **Qt 6.8.3（C++ / Widgets）** 与 **ElaWidgetTools** 组件库开发，面向串口 / 网络通信调试、实时视觉识别与 YOLO 模型训练等场景，采用前后端分离的页面与数据层结构；安卓端（`Android_App/`）基于 **Qt 6.8.3 for Android（C++ / Qt Quick QML）** 开发，与桌面端共用同一仓库并复用部分业务数据层，提供手机端通信调试、全屏手柄控制台与用户手册等功能。
 
+## 下载与安装（GitHub Releases）
+
+最新正式版请前往 **[Releases 下载页](https://github.com/YwaCode/WA_Plus/releases/latest)**：
+
+| 平台 | 安装包文件 | 系统要求 | 安装说明 |
+| --- | --- | --- | --- |
+| Windows 桌面端 | `WA_Plus_v<版本>_Windows_x64_Setup.exe` | Windows 10 / 11 64 位 | 双击运行 Inno Setup 安装程序（默认安装到当前用户目录，无需管理员权限），已内置 Qt 运行库、MSVC 运行库与 WebEngine 资源 |
+| Android 移动端 | `WA_Plus_v<版本>_Android_arm64-v8a.apk` | Android 8.0+（arm64-v8a） | 下载后点击安装并授权「安装未知来源应用」；正式版使用统一发布证书签名，可直接覆盖安装后续版本 |
+
+也可核对 `SHA256SUMS.txt` 校验安装包完整性。若之前安装过本机 **debug 签名** 的测试版 APK，需先卸载测试版再安装正式签名版（不同签名无法直接覆盖）。
+
+### 应用内自动更新（自 v1.0.0 起支持）
+
+Windows 与 Android 端共用 `Ywa_UpdateManager` 版本检测服务（业务层 `Windows_App/Function/Ywa_UpdateManager.cpp`），自动查询本仓库 GitHub 最新正式 Release（`/releases/latest`）并对比语义化版本号：
+
+- **Windows**：启动后延迟静默检测，也可在「设置 → 版本与更新 → 检查更新」手动检测。发现新版本会弹出 Ela 更新窗口展示更新日志，用户可选择：
+  - **立即更新**：在应用内下载 Release 的 `.exe` 安装包（带进度显示），下载完成后以 `/SILENT /NORESTART /CLOSEAPPLICATIONS` 启动安装程序并退出本软件，原地覆盖升级且保留本地配置；
+  - **稍后提醒** 或 **忽略此版本**（记录到 QSettings，该版本不再自动弹窗打扰）；
+  - 也可点击「前往下载页」通过浏览器下载。
+- **Android**：在用户同意《隐私政策》后才发起联网检测（符合隐私合规要求），支持自动检测与设置页手动「检查更新」。发现新版本弹出底部抽屉展示更新日志，选择「立即更新」后在应用内下载签名 APK（保存在私有 `files/updates/` 目录），通过 `FileProvider` 调起系统安装器覆盖安装（首次需开启「允许安装未知来源应用」权限），同样支持「忽略此版本」或浏览器下载。
+
 ## 功能概览（Windows 桌面端）
 
 ### 通信助手
@@ -257,6 +278,32 @@ python Android_App/scripts/package_release.py --version-code 1 --version-name 0.
 - `versionCode`：正整数，每次提交应用商店新版本都必须递增（`--version-code`）；`versionName`：给用户看的版本字符串（`--version-name`），也可在 CMake 用 `QT_ANDROID_VERSION_CODE` / `QT_ANDROID_VERSION_NAME` 缓存变量指定。
 - 上架国内商店通常还需：工信部 App 备案号、软著（视商店要求）、隐私政策 URL 及权限用途说明（蓝牙/附近设备权限）。
 - 隐私合规整改（v0.1.0 / versionCode 2）：首次启动以全屏弹窗突出提示阅读《WA+ 隐私政策》并提供「同意并继续 / 不同意并退出」，设置页常驻「隐私政策」入口；政策正文以用户自有线上中文静态 HTML 页 https://ywacode.github.io/wa-plus-privacy/ 为准（配置见 `Ywa_MobileSettings.cpp` 的 `kPrivacyPolicyUrl`），弹窗与设置页入口点击均直接在浏览器打开该标准 URL，应用内不内置政策 HTML 副本（`Android_App/resources/privacy/` 已在 `.gitignore` 忽略）。政策如实明示个人信息处理目的、方式、范围并突出标注剪贴板、特定类型传感器/传感器列表、蓝牙设备信息（含 MAC 地址）与通信内容；应用不读取剪贴板内容（「一键复制」改为 Android JNI 仅写入，不再使用 `QClipboard`）、不采集传感器列表，安卓端不再链接 `Qt6::Multimedia`（避免摄像头/传感器方向相关类进入 APK），手柄横屏仅设置 Activity 窗口显示方向。
+
+## 一键打包与 GitHub 发布（维护者）
+
+仓库已内置打包与发布脚本，无需手动操作 Qt Creator / VS 界面即可完成双端构建、安装包生成与 Release 上传：
+
+- 安装包脚本：`installer/WAPlus.iss`（Inno Setup 7，固定 AppId 支持原地升级，`PrivilegesRequired=lowest`）。
+- 一键脚本：`scripts/release.py`。
+
+发布前约定：
+1. 统一修改根 `CMakeLists.txt` 的 `project(WA+ VERSION x.y.z)` 与 `Android_App/CMakeLists.txt` 的 `project(WA_Mobile VERSION x.y.z)` 为相同版本号（应用内「关于/当前版本」与安装包 `versionName` 均读取该版本）。
+2. 安卓对外发布每次递增 `--version-code`（正整数）；Windows 原地升级依赖固定 `AppId`。
+
+常用命令：
+
+```bash
+# 打包双端安装包到根目录「发布安装包文件/」（该目录已 gitignore）
+python scripts/release.py --version-code 5
+
+# 打包双端并自动创建（或覆盖更新）GitHub Release v<x.y.z>、上传 exe / apk / SHA256SUMS.txt
+python scripts/release.py --version-code 5 --publish --notes-file release_notes.md
+```
+
+脚本说明：
+- Windows 端自动调用 MSVC（`vcvars` 等价的 PATH/INCLUDE/LIB 环境）编译 `out/build/x64-release`（MSVC + Ninja Release），复制到 `out/package/win_stage` 并用 `windeployqt --release --compiler-runtime` 部署运行库，再补拷 VS2026 `VC145.CRT` 运行库，最后调用 `D:\FuckingApp\Inno Setup 7\ISCC.exe` 编译安装包。
+- Android 端复用 `Android_App/scripts/package_release.py` 完成签名 APK 构建与 `apksigner` 验签，产物统一复制到 `发布安装包文件/WA_Plus_v<x.y.z>_Android_arm64-v8a.apk`。
+- `--publish` 通过 `git credential fill` 读取本机已登录的 GitHub 凭据创建 Release 并上传资产，所有安装包均不进入 Git 代码历史。
 
 ## 协作约定
 

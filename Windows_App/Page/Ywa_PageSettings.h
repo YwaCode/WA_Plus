@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class ElaLineEdit;
+class ElaPushButton;
 class ElaText;
 class ElaWindow;
 class QButtonGroup;
@@ -45,6 +46,7 @@ private:
     void initUi();
     void initAppearanceSection(QWidget* column);
     void initStorageSection(QWidget* column);
+    void initUpdateSection(QWidget* column);
     void initCleanSection(QWidget* column);
     void syncAppearanceFromConfig();
     void refreshPaths();
@@ -66,6 +68,8 @@ private:
     ElaLineEdit* _videoEdit{nullptr};
     ElaLineEdit* _modelEdit{nullptr};
     ElaLineEdit* _visionEdit{nullptr};
+    ElaText* _updateStatusText{nullptr};
+    ElaPushButton* _checkUpdateButton{nullptr};
 };
 
 #endif // YWA_PAGESETTINGS_H

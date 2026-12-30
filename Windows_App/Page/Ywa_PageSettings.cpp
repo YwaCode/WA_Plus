@@ -2,12 +2,14 @@
 
 #include <QAbstractButton>
 #include <QButtonGroup>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QUrl>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QVBoxLayout>
@@ -24,6 +26,7 @@
 #include "ElaTheme.h"
 #include "ElaWindow.h"
 #include "Ywa_ConfigManager.h"
+#include "Ywa_UpdateManager.h"
 #include "Ywa_UserManager.h"
 
 namespace
@@ -219,6 +222,8 @@ void Ywa_PageSettings::initUi()
     columnLayout->addSpacing(4);
     initStorageSection(column);
     columnLayout->addSpacing(4);
+    initUpdateSection(column);
+    columnLayout->addSpacing(4);
     initCleanSection(column);
 }
 
@@ -411,6 +416,81 @@ void Ywa_PageSettings::initStorageSection(QWidget* column)
 /**
  * @brief 数据清理：清空模型数据 / 清空本地记录（放在设置页最下方）
  */
+/**
+ * @brief 版本与更新：显示当前版本与检测状态，支持手动检查更新或打开 GitHub Release 下载页
+ */
+void Ywa_PageSettings::initUpdateSection(QWidget* column)
+{
+    auto* columnLayout = qobject_cast<QVBoxLayout*>(column->layout());
+    columnLayout->addWidget(createSectionTitle(column, QStringLiteral("版本与更新")));
+
+    Ywa_UpdateManager* updater = Ywa_UpdateManager::instance();
+
+    auto* versionCard = new ElaScrollPageArea(column);
+    versionCard->setFixedHeight(kCardHeight);
+    auto* versionLayout = new QHBoxLayout(versionCard);
+    versionLayout->setContentsMargins(20, 0, 20, 0);
+    versionLayout->setSpacing(14);
+
+    auto* versionLabel = new ElaText(QStringLiteral("当前版本"), versionCard);
+    versionLabel->setTextPixelSize(15);
+    versionLayout->addWidget(versionLabel);
+    versionLayout->addStretch(1);
+
+    auto* versionValue = new ElaText(QStringLiteral("WA+ v%1").arg(updater->currentVersion()), versionCard);
+    versionValue->setTextPixelSize(14);
+    versionLayout->addWidget(versionValue);
+    columnLayout->addWidget(versionCard);
+
+    auto* checkCard = new ElaScrollPageArea(column);
+    checkCard->setFixedHeight(66);
+    auto* checkLayout = new QHBoxLayout(checkCard);
+    checkLayout->setContentsMargins(20, 0, 20, 0);
+    checkLayout->setSpacing(12);
+
+    _updateStatusText = new ElaText(updater->statusText().isEmpty()
+                                        ? QStringLiteral("启动后自动检测新版本，也可手动检查更新")
+                                        : updater->statusText(), checkCard);
+    _updateStatusText->setTextPixelSize(13);
+    _updateStatusText->setWordWrap(true);
+    checkLayout->addWidget(_updateStatusText, 1);
+
+    auto* webButton = new ElaPushButton(QStringLiteral("前往下载页"), checkCard);
+    webButton->setFixedHeight(kControlHeight);
+    webButton->setFixedWidth(112);
+    connect(webButton, &ElaPushButton::clicked, this, [updater]() {
+        QDesktopServices::openUrl(QUrl(updater->releasePageUrl()));
+    });
+    checkLayout->addWidget(webButton);
+
+    _checkUpdateButton = new ElaPushButton(QStringLiteral("检查更新"), checkCard);
+    _checkUpdateButton->setFixedHeight(kControlHeight);
+    _checkUpdateButton->setFixedWidth(kButtonWidth);
+    connect(_checkUpdateButton, &ElaPushButton::clicked, this, [updater]() {
+        updater->checkNow();
+    });
+    checkLayout->addWidget(_checkUpdateButton);
+    columnLayout->addWidget(checkCard);
+
+    connect(updater, &Ywa_UpdateManager::statusTextChanged, this, [this, updater]() {
+        _updateStatusText->setText(updater->statusText());
+    });
+    connect(updater, &Ywa_UpdateManager::checkingChanged, this, [this, updater]() {
+        _checkUpdateButton->setEnabled(!updater->checking());
+        _checkUpdateButton->setText(updater->checking() ? QStringLiteral("检查中…") : QStringLiteral("检查更新"));
+    });
+    connect(updater, &Ywa_UpdateManager::checkFinished, this, [this](bool ok, const QString& message) {
+        if (ok)
+        {
+            ElaMessageBar::success(ElaMessageBarType::TopRight, QStringLiteral("检查更新"), message, 3000, this);
+        }
+        else
+        {
+            ElaMessageBar::warning(ElaMessageBarType::TopRight, QStringLiteral("检查更新"), message, 3600, this);
+        }
+    });
+}
+
 void Ywa_PageSettings::initCleanSection(QWidget* column)
 {
     auto* columnLayout = qobject_cast<QVBoxLayout*>(column->layout());

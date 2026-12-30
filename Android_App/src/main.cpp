@@ -10,6 +10,7 @@
 #include "Ywa_MobileSettings.h"
 #include "Ywa_MobileSystem.h"
 #include "Ywa_MobileWaveformItem.h"
+#include "Ywa_UpdateManager.h"
 
 /**
  * @brief 安卓端入口：创建三个桥接对象并注入 QML 上下文
@@ -74,6 +75,8 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("accountBridge"), &account);
     engine.rootContext()->setContextProperty(QStringLiteral("systemBridge"), &system);
     engine.rootContext()->setContextProperty(QStringLiteral("mediaBridge"), &media);
+    // 版本更新桥（GitHub Release 检测 / APK 下载安装），自动检查由 Main.qml 在用户同意隐私政策后触发
+    engine.rootContext()->setContextProperty(QStringLiteral("updateBridge"), Ywa_UpdateManager::instance());
 
     QObject::connect(
         &engine,

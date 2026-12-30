@@ -102,6 +102,189 @@ ApplicationWindow {
         theme: theme
     }
 
+    // 用户同意隐私政策后再静默检查更新，避免启动前未经同意发起网络请求
+    Timer {
+        id: autoUpdateTimer
+        interval: 3500
+        repeat: false
+        running: settingsBridge.privacyAccepted
+        onTriggered: updateBridge.checkAutomatically()
+    }
+
+    property string updateToastText: ""
+    function showUpdateToast(msg) {
+        window.updateToastText = msg
+        updateToastTimer.restart()
+    }
+
+    Connections {
+        target: updateBridge
+        function onUpdateAvailable() {
+            updateSheet.title = "发现新版本 v" + updateBridge.latestVersion
+            updateSheet.open()
+        }
+        function onCheckFinished(ok, message) {
+            window.showUpdateToast(message)
+        }
+        function onDownloadFinished(success, message) {
+            if (success) {
+                updateSheet.close()
+            }
+            window.showUpdateToast(message)
+        }
+    }
+
+    BottomSheet {
+        id: updateSheet
+        theme: window.appTheme
+        title: "版本更新"
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Text {
+                Layout.fillWidth: true
+                text: "最新版本 v" + updateBridge.latestVersion + "（当前 v" + settingsBridge.appVersion + "）"
+                    + "  ·  安装包 " + updateBridge.assetSizeText
+                color: window.appTheme.textSecondary
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 170
+                radius: window.appTheme.radius
+                color: window.appTheme.fieldBase
+                border.width: 1
+                border.color: window.appTheme.fieldBorder
+
+                TextArea {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    readOnly: true
+                    text: updateBridge.releaseNotes
+                    color: window.appTheme.textPrimary
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    background: null
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: updateBridge.downloading
+            spacing: 6
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 8
+                radius: 4
+                color: window.appTheme.fieldBase
+
+                Rectangle {
+                    width: parent.width * updateBridge.progress / 100
+                    height: parent.height
+                    radius: 4
+                    color: window.appTheme.primary
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: updateBridge.statusText
+                color: window.appTheme.textSecondary
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !updateBridge.downloading
+            spacing: 8
+
+            ElaButton {
+                theme: window.appTheme
+                small: true
+                primary: false
+                text: "忽略此版本"
+                onClicked: {
+                    updateBridge.ignoreCurrentVersion()
+                    updateSheet.close()
+                }
+            }
+            ElaButton {
+                theme: window.appTheme
+                small: true
+                primary: false
+                text: "稍后提醒"
+                onClicked: updateSheet.close()
+            }
+            ElaButton {
+                theme: window.appTheme
+                small: true
+                primary: true
+                Layout.fillWidth: true
+                text: updateBridge.canAutoInstall ? "立即更新" : "前往下载页"
+                onClicked: updateBridge.downloadAndInstall()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: updateBridge.downloading
+            spacing: 10
+
+            ElaButton {
+                theme: window.appTheme
+                primary: false
+                Layout.fillWidth: true
+                text: "取消下载"
+                onClicked: updateBridge.cancelDownload()
+            }
+            ElaButton {
+                theme: window.appTheme
+                primary: false
+                Layout.fillWidth: true
+                text: "浏览器下载"
+                onClicked: Qt.openUrlExternally(updateBridge.releasePageUrl)
+            }
+        }
+    }
+
+    // 全局轻提示：显示手动检查结果或安装启动结果
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 100 + window.bottomInset
+        visible: window.updateToastText.length > 0
+        z: 80
+        radius: 20
+        color: window.appTheme.dark ? "#2A3444" : "#1F2937"
+        implicitWidth: Math.min(parent.width - 40, updateToastLabel.implicitWidth + 36)
+        implicitHeight: updateToastLabel.implicitHeight + 18
+
+        Text {
+            id: updateToastLabel
+            anchors.centerIn: parent
+            width: parent.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            text: window.updateToastText
+            color: "#FFFFFF"
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+        }
+    }
+    Timer {
+        id: updateToastTimer
+        interval: 3800
+        repeat: false
+        onTriggered: window.updateToastText = ""
+    }
+
     // 同意隐私政策前不实例化底部导航（含图标与文字渲染），与主界面一并延迟加载
     // 未激活时高度为 0：否则会占据 contentItem 底部空间，导致隐私弹窗与手柄全屏界面底部被截掉一条
     footer: Loader {

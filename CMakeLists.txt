@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 # 顶层工程：统一管理 Lcoalsource（动态库）与 Windows_App（可执行程序）
-project(WA+ VERSION 0.1.0 LANGUAGES CXX)
+project(WA+ VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,6 +69,7 @@ if(TARGET "WA+")
     set(_ywa_app_target "WA+")
 endif()
 if(_ywa_app_target)
+    target_compile_definitions(${_ywa_app_target} PRIVATE YWA_APP_VERSION="${PROJECT_VERSION}")
     if(TARGET Qt6::WebEngineWidgets)
         get_target_property(_ywa_link_libs ${_ywa_app_target} LINK_LIBRARIES)
         if(NOT "Qt6::WebEngineWidgets" IN_LIST _ywa_link_libs)

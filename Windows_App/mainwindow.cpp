@@ -10,18 +10,23 @@
 
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QFileInfo>
 #include <QIcon>
 #include <QImage>
+#include <QPlainTextEdit>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "ElaApplication.h"
 #include "ElaContentDialog.h"
 #include "ElaMessageBar.h"
+#include "ElaProgressBar.h"
 #include "ElaText.h"
 #include "ElaTheme.h"
 #include "Ywa_ConfigManager.h"
+#include "Ywa_UpdateManager.h"
 #include "Ywa_LoginDialog.h"
 #include "Ywa_PageBluetooth.h"
 #include "Ywa_PageHome.h"
@@ -70,10 +75,162 @@ MainWindow::MainWindow(QWidget* parent)
     connect(this, &MainWindow::closeButtonClicked, this, [=]() {
         _closeDialog->exec();
     });
+
+    // 版本更新检测：启动后延迟静默检查 GitHub Release，有新版本时弹窗询问是否更新
+    initAutoUpdate();
 }
 
 MainWindow::~MainWindow()
 {
+}
+
+/**
+ * @brief 初始化全局版本更新检测：连接更新弹窗、下载进度与安装启动信号，并安排启动后的自动检查
+ */
+void MainWindow::initAutoUpdate()
+{
+    Ywa_UpdateManager* updater = Ywa_UpdateManager::instance();
+    connect(updater, &Ywa_UpdateManager::updateAvailable, this, &MainWindow::showUpdateDialog);
+    connect(updater, &Ywa_UpdateManager::downloadFinished, this, &MainWindow::onUpdateDownloadFinished);
+    connect(updater, &Ywa_UpdateManager::progressChanged, this, [this, updater]() {
+        if (_downloadBar)
+        {
+            _downloadBar->setValue(updater->progress());
+        }
+    });
+    connect(updater, &Ywa_UpdateManager::statusTextChanged, this, [this, updater]() {
+        if (_downloadStatusText)
+        {
+            _downloadStatusText->setText(updater->statusText());
+        }
+    });
+    QTimer::singleShot(3500, updater, &Ywa_UpdateManager::checkAutomatically);
+}
+
+/**
+ * @brief 弹出「发现新版本」确认框：用户可选择立即更新、稍后提醒或忽略此版本
+ */
+void MainWindow::showUpdateDialog()
+{
+    if (_updateDialog)
+    {
+        _updateDialog->raise();
+        _updateDialog->activateWindow();
+        return;
+    }
+
+    Ywa_UpdateManager* updater = Ywa_UpdateManager::instance();
+    auto* dialog = new ElaContentDialog(this);
+    _updateDialog = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setLeftButtonText(QStringLiteral("忽略此版本"));
+    dialog->setMiddleButtonText(QStringLiteral("稍后提醒"));
+    dialog->setRightButtonText(updater->canAutoInstall() ? QStringLiteral("立即更新") : QStringLiteral("前往下载页"));
+
+    auto* content = new QWidget(dialog);
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(18, 22, 18, 8);
+    layout->setSpacing(8);
+
+    auto* title = new ElaText(QStringLiteral("发现新版本 WA+ v%1").arg(updater->latestVersion()), content);
+    title->setTextStyle(ElaTextType::Title);
+    auto* sub = new ElaText(
+        QStringLiteral("当前版本 v%1    ·    安装包大小：%2").arg(updater->currentVersion(), updater->assetSizeText()),
+        content);
+    sub->setTextStyle(ElaTextType::Body);
+    sub->setTextPixelSize(12);
+
+    auto* notes = new QPlainTextEdit(content);
+    notes->setReadOnly(true);
+    notes->setPlainText(updater->releaseNotes());
+    notes->setMinimumHeight(210);
+    notes->setStyleSheet(QStringLiteral(
+        "QPlainTextEdit { border: 1px solid rgba(128,128,128,70); border-radius: 8px; padding: 8px; background: transparent; }"));
+
+    layout->addWidget(title);
+    layout->addWidget(sub);
+    layout->addWidget(notes, 1);
+    dialog->setCentralWidget(content);
+    dialog->resize(560, 470);
+
+    connect(dialog, &ElaContentDialog::leftButtonClicked, updater, &Ywa_UpdateManager::ignoreCurrentVersion);
+    connect(dialog, &ElaContentDialog::middleButtonClicked, dialog, &ElaContentDialog::close);
+    connect(dialog, &ElaContentDialog::rightButtonClicked, this, [this, updater]() {
+        if (updater->canAutoInstall())
+        {
+            updater->downloadAndInstall();
+            QTimer::singleShot(150, this, &MainWindow::showDownloadProgressDialog);
+        }
+        else
+        {
+            QDesktopServices::openUrl(QUrl(updater->releasePageUrl()));
+        }
+    });
+    dialog->show();
+}
+
+/**
+ * @brief 下载进度弹窗：显示安装包下载百分比与状态，用户可点击「取消下载」中止
+ */
+void MainWindow::showDownloadProgressDialog()
+{
+    if (_downloadDialog)
+    {
+        return;
+    }
+    Ywa_UpdateManager* updater = Ywa_UpdateManager::instance();
+    auto* dialog = new ElaContentDialog(this);
+    _downloadDialog = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setLeftButtonVisible(false);
+    dialog->setMiddleButtonVisible(false);
+    dialog->setRightButtonText(QStringLiteral("取消下载"));
+
+    auto* content = new QWidget(dialog);
+    auto* layout = new QVBoxLayout(content);
+    layout->setContentsMargins(18, 22, 18, 10);
+    layout->setSpacing(12);
+
+    auto* title = new ElaText(QStringLiteral("正在下载更新包 v%1").arg(updater->latestVersion()), content);
+    title->setTextStyle(ElaTextType::Title);
+    _downloadStatusText = new ElaText(updater->statusText(), content);
+    _downloadStatusText->setTextPixelSize(13);
+    _downloadStatusText->setWordWrap(true);
+    _downloadBar = new ElaProgressBar(content);
+    _downloadBar->setMinimum(0);
+    _downloadBar->setMaximum(100);
+    _downloadBar->setValue(updater->progress());
+    _downloadBar->setFixedHeight(14);
+
+    layout->addWidget(title);
+    layout->addWidget(_downloadStatusText);
+    layout->addWidget(_downloadBar);
+    dialog->setCentralWidget(content);
+    dialog->resize(480, 240);
+
+    connect(dialog, &ElaContentDialog::rightButtonClicked, updater, &Ywa_UpdateManager::cancelDownload);
+    dialog->show();
+}
+
+/**
+ * @brief 下载结束回调：关闭进度框并提示安装已启动或失败原因
+ */
+void MainWindow::onUpdateDownloadFinished(bool success, const QString& message)
+{
+    if (_downloadDialog)
+    {
+        _downloadDialog->close();
+    }
+    _downloadBar = nullptr;
+    _downloadStatusText = nullptr;
+    if (success)
+    {
+        ElaMessageBar::success(ElaMessageBarType::TopRight, QStringLiteral("版本更新"), message, 3600, this);
+    }
+    else
+    {
+        ElaMessageBar::warning(ElaMessageBarType::TopRight, QStringLiteral("版本更新"), message, 3600, this);
+    }
 }
 
 /**
