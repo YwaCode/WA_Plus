@@ -36,7 +36,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "发布安装包文件"
 WIN_BUILD_DIR = ROOT / "out" / "build" / "x64-release"
-WIN_STAGE_DIR = ROOT / "out" / "package" / "win_stage"
+# Windows 打包暂存目录按版本隔离（win_stage_v{version}），不批量删除旧目录
 ISS_FILE = ROOT / "installer" / "WAPlus.iss"
 
 QT_MSVCRT = pathlib.Path(r"D:\FuckingApp\Qt\6.8.3\msvc2022_64")
@@ -156,50 +156,49 @@ def package_windows(version):
     run_vc(f"{configure_cmd} && {build_cmd}")
 
     # 2. 准备独立分发暂存目录（不带入本机 config 等私有运行数据）
-    if WIN_STAGE_DIR.exists():
-        shutil.rmtree(WIN_STAGE_DIR)
-    WIN_STAGE_DIR.mkdir(parents=True, exist_ok=True)
+    stage_dir = ROOT / "out" / "package" / f"win_stage_v{version}"
+    stage_dir.mkdir(parents=True, exist_ok=True)
 
     bin_dir = ROOT / "bin"
     for name in ("WA+.exe", "ElaWidgetTools.dll"):
         src = bin_dir / name
         if not src.exists():
             raise RuntimeError(f"未找到编译产物 {src}")
-        shutil.copy2(src, WIN_STAGE_DIR / name)
+        shutil.copy2(src, stage_dir / name)
     for sub in ("3d", "yolo"):
         src_dir = bin_dir / sub
         if src_dir.exists():
-            shutil.copytree(src_dir, WIN_STAGE_DIR / sub, dirs_exist_ok=True)
+            shutil.copytree(src_dir, stage_dir / sub, dirs_exist_ok=True)
 
     # 3. windeployqt 部署 Qt 运行库、插件、WebEngine 资源与 MSVC 运行时
     windeployqt = QT_MSVCRT / "bin" / "windeployqt.exe"
     run_vc(
         f'set "PATH={qt_bin};%PATH%" && '
         f'"{windeployqt}" --release --compiler-runtime --include-soft-plugins '
-        f'--dir "{WIN_STAGE_DIR}" "{WIN_STAGE_DIR / "WA+.exe"}" "{WIN_STAGE_DIR / "ElaWidgetTools.dll"}"'
+        f'--dir "{stage_dir}" "{stage_dir / "WA+.exe"}" "{stage_dir / "ElaWidgetTools.dll"}"'
     )
 
     # 检查 WebEngine 关键文件是否就位（未自动部署时显式补拷）
-    if (WIN_STAGE_DIR / "Qt6WebEngineCore.dll").exists():
+    if (stage_dir / "Qt6WebEngineCore.dll").exists():
         qt_res = QT_MSVCRT / "resources"
         for pak in ("qtwebengine_resources.pak", "qtwebengine_resources_100p.pak", "qtwebengine_resources_200p.pak"):
             src_pak = qt_res / pak
-            dst_pak = WIN_STAGE_DIR / "resources" / pak
+            dst_pak = stage_dir / "resources" / pak
             if src_pak.exists() and not dst_pak.exists():
                 dst_pak.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_pak, dst_pak)
         locale_src = QT_MSVCRT / "translations" / "qtwebengine_locales"
-        locale_dst = WIN_STAGE_DIR / "translations" / "qtwebengine_locales"
+        locale_dst = stage_dir / "translations" / "qtwebengine_locales"
         if locale_src.exists() and not locale_dst.exists():
             shutil.copytree(locale_src, locale_dst)
         proc = QT_MSVCRT / "lib" / "QtWebEngineProcessd.exe"
         proc_rel = QT_MSVCRT / "bin" / "QtWebEngineProcess.exe"
         for cand in (proc_rel, QT_MSVCRT / "libexec" / "QtWebEngineProcess.exe"):
-            if cand.exists() and not (WIN_STAGE_DIR / cand.name).exists():
-                shutil.copy2(cand, WIN_STAGE_DIR / cand.name)
+            if cand.exists() and not (stage_dir / cand.name).exists():
+                shutil.copy2(cand, stage_dir / cand.name)
 
     # 3.5 补充 MSVC 可再发行运行时 DLL（VS2026 目录为 Microsoft.VC145.CRT，windeployqt 旧规则可能漏拷）
-    deploy_msvc_crt(WIN_STAGE_DIR)
+    deploy_msvc_crt(stage_dir)
 
     # 4. Inno Setup 7 编译安装包
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -207,7 +206,7 @@ def package_windows(version):
     run([
         ISCC_EXE,
         f"/DAppVersion={version}",
-        f"/DSourceDir={str(WIN_STAGE_DIR)}",
+        f"/DSourceDir={str(stage_dir)}",
         f"/DOutputDir={str(OUT_DIR)}",
         f"/DSetupIcon={icon}",
         ISS_FILE,
