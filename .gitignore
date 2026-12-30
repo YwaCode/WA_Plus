@@ -73,3 +73,6 @@ output/
 *.rar
 *.7z
 ~$*
+
+# WorkBuddy 会话临时文件（本地生成，不纳入仓库）
+.wbapp_*.genie
