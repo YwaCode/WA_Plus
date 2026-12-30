@@ -239,10 +239,12 @@ def package_android(version, version_code):
 
 
 def get_github_token():
+    # 显式指定 username，避免凭据管理器存有多个 GitHub 账号时弹出交互选择窗口而阻塞脚本
+    gh_user = os.environ.get("GITHUB_USER", "YwaCode")
     proc = subprocess.run(
         ["git", "credential", "fill"],
-        input="protocol=https\nhost=github.com\n\n",
-        text=True, capture_output=True, check=True,
+        input=f"protocol=https\nhost=github.com\nusername={gh_user}\n\n",
+        text=True, capture_output=True, check=True, timeout=30,
     )
     for line in proc.stdout.splitlines():
         if line.startswith("password="):
