@@ -53,11 +53,13 @@ Item {
                     anchors.margins: 16
                     clip: true
                     contentWidth: availableWidth
-                    contentHeight: summaryColumn.implicitHeight + 8
+                    contentHeight: Math.max(availableHeight, summaryColumn.implicitHeight + 8)
 
                     ColumnLayout {
                         id: summaryColumn
                         width: summaryScroll.availableWidth
+                        // 内容不足一屏时在卡片内垂直居中，避免顶部堆叠、下方大片空白
+                        y: Math.max(0, (summaryScroll.availableHeight - summaryColumn.implicitHeight) / 2)
                         spacing: 12
 
                         Text {
@@ -96,6 +98,7 @@ Item {
                                         + "• 特定类型传感器 / 传感器列表：本应用不申请、不读取任何传感器或传感器列表；全屏手柄仅请求窗口横屏显示方向，不采集传感器数据。\n"
                                         + "• 蓝牙设备信息（含名称与 MAC 地址）：仅在您主动使用蓝牙调试时用于本机扫描与连接，不上传。\n"
                                         + "• 账号、头像与相册图片：本地账号、昵称、签名与头像仅存于设备私有目录；仅在您主动选择图片时读取所选图片，不上传。\n"
+                                        + "• 实时视频与声音：仅在您主动点击「视频 / 声音」开启且设备连接成功后，接收对端设备推送的画面与声音并在本机显示 / 播放；不录制、不保存、不上传，也不采集本机摄像头与麦克风。\n"
                                         + "• 通信内容：TCP / UDP / 蓝牙调试数据仅在本机与目标设备间直连传输，不回传我方服务器。"
                                     color: root.theme.textPrimary
                                     font.pixelSize: 13

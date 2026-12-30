@@ -17,7 +17,7 @@ ApplicationWindow {
     minimumWidth: 320
     minimumHeight: 320
     title: "WA+"
-    color: window.appTheme.windowBase
+    color: window.gamepadVisible ? "#050A12" : window.appTheme.windowBase
 
     // 当前页索引：SwipeView 滑动与底部导航点击双向同步
     property int currentPage: 0
@@ -39,6 +39,8 @@ ApplicationWindow {
     function closeGamepad() {
         // 退出手柄前先释放仍按住的轮盘 / 技能，避免全屏关闭后后台继续定时发送
         debugBridge.releaseAllInputs()
+        // 退出全屏手柄后关闭实时视频 / 音频接收，避免后台继续解码与播放
+        mediaBridge.stopAll()
         window.gamepadVisible = false
         systemBridge.exitGamepadMode()
     }
@@ -101,9 +103,10 @@ ApplicationWindow {
     }
 
     // 同意隐私政策前不实例化底部导航（含图标与文字渲染），与主界面一并延迟加载
+    // 未激活时高度为 0：否则会占据 contentItem 底部空间，导致隐私弹窗与手柄全屏界面底部被截掉一条
     footer: Loader {
         active: settingsBridge.privacyAccepted && !window.gamepadVisible
-        height: 80 + window.bottomInset
+        height: active ? 80 + window.bottomInset : 0
         width: parent ? parent.width : 0
 
         sourceComponent: Component {

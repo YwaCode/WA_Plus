@@ -93,8 +93,13 @@ public:
     Q_INVOKABLE void stopLoopSend();
 
 Q_SIGNALS:
-    // 收到的原始字节（main.cpp 里接给调试桥接的解析引擎）
+    // 收到的原始字节（main.cpp 里接给调试桥接的解析引擎；视频/音频二进制不进入解析）
     void dataReceivedRaw(const QByteArray& data);
+    // 实时视频 / 音频接收：原始数据流、UDP 视频帧包、UDP 音频包、连接断开重置
+    void mediaStreamData(const QByteArray& data);
+    void mediaVideoPacket(const QByteArray& packet);
+    void mediaAudioPacket(const QByteArray& packet);
+    void mediaReset();
     void protocolChanged();
     void hostChanged();
     void portChanged();
@@ -128,7 +133,9 @@ private:
     void setBluetoothScanning(bool scanning);
     void setConnected(bool connected);
     void setStateText(const QString& text);
-    void appendReceived(const QByteArray& data);
+    void appendReceived(const QByteArray& data, bool tcpStream = false);
+    // 过滤 TCP 流中的实时视频 / 音频帧（长度前缀 JPEG / YAUD 协议），返回剩余的普通文本数据
+    QByteArray filterMediaStream(const QByteArray& data);
     QString formatReceiveData(const QByteArray& data);
     void rebuildReceiveView();
     void resetReceiveCache();
@@ -160,6 +167,9 @@ private:
     QList<QByteArray> _receiveEntries;
     qsizetype _receiveBufferBytes{0};
     int _hexColumn{0};
+    // TCP 媒体帧过滤状态：剩余待吞掉的媒体帧字节数 + 不足判定长度的头部探测字节
+    qsizetype _mediaRemaining{0};
+    QByteArray _mediaProbe;
     static constexpr int kHexBytesPerLine = 16;
     static constexpr qsizetype kMaxReceiveBufferBytes = 512 * 1024;
     static constexpr qsizetype kMaxReceiveTextChars = 200 * 1024;

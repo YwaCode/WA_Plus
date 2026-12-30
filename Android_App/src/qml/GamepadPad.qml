@@ -88,6 +88,7 @@ Item {
         implicitWidth: pillText.implicitWidth + 24
         implicitHeight: 30
         radius: 15
+        opacity: enabled ? 1.0 : 0.4
         color: pillMouse.pressed ? (accent ? "#1D4ED8" : "#33FFFFFF")
              : (accent ? "#2563EB" : "#1FFFFFFF")
         border.width: 1
@@ -104,14 +105,26 @@ Item {
         MouseArea {
             id: pillMouse
             anchors.fill: parent
+            enabled: pill.enabled
             onClicked: pill.clicked()
         }
     }
+
+    // 是否正在显示实时视频画面（开启接收且已收到首帧）
+    readonly property bool videoActive: mediaBridge.videoEnabled && mediaBridge.hasVideo
 
     // 沉浸式全屏底色（横屏时铺满整个窗口，不露出系统栏区域）
     Rectangle {
         anchors.fill: parent
         color: "#050A12"
+    }
+
+    // 实时视频画面：铺满整个横屏屏幕并等比例裁剪填充（cover），作为手柄控制台背景
+    VideoItem {
+        id: videoLayer
+        anchors.fill: parent
+        visible: pad.fullscreenMode && mediaBridge.videoEnabled && mediaBridge.hasVideo
+        frame: mediaBridge.frame
     }
 
     Rectangle {
@@ -122,13 +135,22 @@ Item {
         anchors.topMargin: 10
         anchors.bottomMargin: 10
         radius: pad.theme.radiusLarge
-        color: pad.theme.dark ? "#0B111B" : "#0E1726"
-        border.width: 1
+        // 实时视频显示时去掉不透明底色，让视频画面成为手柄背景
+        color: pad.videoActive ? "transparent" : (pad.theme.dark ? "#0B111B" : "#0E1726")
+        border.width: pad.videoActive ? 0 : 1
         border.color: pad.theme.dark ? "#223149" : "#1E2B42"
         clip: true
 
-        // 背景装饰圆环
+        // 视频背景上叠一层轻微暗化，保证手柄按钮 / 文字清晰可读
         Rectangle {
+            anchors.fill: parent
+            visible: pad.videoActive
+            color: "#26000000"
+        }
+
+        // 背景装饰圆环（仅静态背景时显示）
+        Rectangle {
+            visible: !pad.videoActive
             anchors.centerIn: parent
             width: Math.min(canvas.width, canvas.height) * 0.92
             height: width
@@ -138,6 +160,7 @@ Item {
             border.color: "#0DFFFFFF"
         }
         Rectangle {
+            visible: !pad.videoActive
             anchors.centerIn: parent
             width: Math.min(canvas.width, canvas.height) * 0.56
             height: width
@@ -197,6 +220,28 @@ Item {
                     }
                 }
             }
+            // 实时视频接收开关：连接成功后可开启，画面等比例铺满作为手柄背景
+            PadPill {
+                visible: pad.fullscreenMode
+                enabled: commBridge.canSend || mediaBridge.videoEnabled
+                label: mediaBridge.videoEnabled ? "视频 开" : "视频 关"
+                accent: mediaBridge.videoEnabled
+                onClicked: mediaBridge.videoEnabled = !mediaBridge.videoEnabled
+            }
+            // 画质档位：原画 / 高清 / 标清 / 流畅（本地解码输出清晰度）
+            PadPill {
+                visible: pad.fullscreenMode && mediaBridge.videoEnabled
+                label: "画质 " + mediaBridge.qualityText
+                onClicked: mediaBridge.cycleQuality()
+            }
+            // 实时声音接收开关：仅播放对端推送的声音，不采集本机麦克风
+            PadPill {
+                visible: pad.fullscreenMode
+                enabled: commBridge.canSend || mediaBridge.audioEnabled
+                label: mediaBridge.audioEnabled ? "声音 开" : "声音 关"
+                accent: mediaBridge.audioEnabled
+                onClicked: mediaBridge.audioEnabled = !mediaBridge.audioEnabled
+            }
             Text {
                 Layout.fillWidth: true
                 text: pad.editMode
@@ -226,6 +271,18 @@ Item {
                     pad.editMode = !pad.editMode
                 }
             }
+        }
+
+        // 已开启视频接收但尚未收到首帧时的提示
+        Text {
+            visible: pad.fullscreenMode && mediaBridge.videoEnabled && !mediaBridge.hasVideo
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: topBar.bottom
+            anchors.topMargin: 10
+            text: mediaBridge.statusText.length > 0 ? mediaBridge.statusText : "等待视频画面…"
+            color: "#B8C4D9"
+            font.pixelSize: 12
+            z: 7
         }
 
         // ---------------- 技能按钮区域 ----------------

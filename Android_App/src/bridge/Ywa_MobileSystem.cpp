@@ -13,6 +13,7 @@ namespace {
 constexpr jint SCREEN_ORIENTATION_UNSPECIFIED = -1;
 // 仅设置 Activity 窗口方向，不读取任何传感器或传感器列表
 constexpr jint SCREEN_ORIENTATION_LANDSCAPE = 0;
+constexpr jint SCREEN_ORIENTATION_PORTRAIT = 1;
 
 QJniObject androidContext()
 {
@@ -261,7 +262,8 @@ void Ywa_MobileSystem::enterGamepadMode()
 void Ywa_MobileSystem::exitGamepadMode()
 {
 #ifdef Q_OS_ANDROID
-    setRequestedOrientation(SCREEN_ORIENTATION_UNSPECIFIED);
+    // 主界面为竖屏布局：显式锁定回竖屏，避免手机平放时 UNSPECIFIED 仍停留在横屏导致布局被压扁
+    setRequestedOrientation(SCREEN_ORIENTATION_PORTRAIT);
     setImmersive(false);
     QTimer::singleShot(300, this, [this]() { refresh(); });
     QTimer::singleShot(900, this, [this]() { refresh(); });

@@ -62,6 +62,8 @@ qt_add_executable(WA_Mobile
     src/bridge/Ywa_MobileAccount.cpp
     src/bridge/Ywa_MobileSystem.h
     src/bridge/Ywa_MobileSystem.cpp
+    src/bridge/Ywa_MobileMedia.h
+    src/bridge/Ywa_MobileMedia.cpp
 
     resources.qrc
 
@@ -124,6 +126,8 @@ qt_add_qml_module(WA_Mobile
     SOURCES
         src/items/Ywa_MobileWaveformItem.h
         src/items/Ywa_MobileWaveformItem.cpp
+        src/items/Ywa_MobileVideoItem.h
+        src/items/Ywa_MobileVideoItem.cpp
 )
 
 # ---------------------------------------------------------------- 安卓打包配置

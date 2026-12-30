@@ -9,6 +9,7 @@
 #include <QVariantMap>
 
 #include "Ywa_BluetoothManager.h"
+#include "Ywa_CameraStreamManager.h"
 #include "Ywa_TcpClientManager.h"
 #include "Ywa_TcpServerManager.h"
 #include "Ywa_UdpManager.h"
@@ -170,7 +171,7 @@ void Ywa_MobileComm::bindManagerSignals()
         {
             return;
         }
-        appendReceived(data);
+        appendReceived(data, true);
     });
 
     // ---------------- TCP 服务端 ----------------
@@ -228,7 +229,7 @@ void Ywa_MobileComm::bindManagerSignals()
         {
             return;
         }
-        appendReceived(data);
+        appendReceived(data, true);
     });
 
     // ---------------- UDP ----------------
@@ -257,6 +258,21 @@ void Ywa_MobileComm::bindManagerSignals()
             return;
         }
         appendReceived(data);
+    });
+    // UDP 视频分片重组后的完整帧包 / 音频包转发给媒体层（不进文本接收与调试解析）
+    connect(_udp, &Ywa_UdpManager::videoFrameReceived, this, [this](const QByteArray& packet) {
+        if (_protocol != QLatin1String("udp"))
+        {
+            return;
+        }
+        Q_EMIT mediaVideoPacket(packet);
+    });
+    connect(_udp, &Ywa_UdpManager::audioPacketReceived, this, [this](const QByteArray& packet) {
+        if (_protocol != QLatin1String("udp"))
+        {
+            return;
+        }
+        Q_EMIT mediaAudioPacket(packet);
     });
 }
 
@@ -360,6 +376,13 @@ void Ywa_MobileComm::setConnected(bool connected)
     _connected = connected;
     Q_EMIT connectedChanged();
     Q_EMIT canSendChanged();
+    if (!connected)
+    {
+        // 连接断开：清空媒体帧过滤状态，并通知媒体层清空未收完的帧缓冲与音频队列
+        _mediaRemaining = 0;
+        _mediaProbe.clear();
+        Q_EMIT mediaReset();
+    }
 }
 
 void Ywa_MobileComm::setStateText(const QString& text)
@@ -584,31 +607,128 @@ void Ywa_MobileComm::resetReceiveCache()
 }
 
 /**
- * @brief 收到数据：通知调试解析引擎，并追加到接收区显示缓存
+ * @brief 过滤 TCP 流中的实时视频 / 音频帧（长度前缀协议：[4 字节大端长度 + JPEG / YAUD]）
+ * @details 用跨分片的帧边界状态机精确吞掉媒体帧全部字节（含帧中间分片），
+ *          避免大块二进制进入调试解析引擎 / 文本接收区；返回剩余的普通文本数据。
+ *          兼容原始 JPEG / MJPEG 流（按二进制特征兜底丢弃）。
  */
-void Ywa_MobileComm::appendReceived(const QByteArray& data)
+QByteArray Ywa_MobileComm::filterMediaStream(const QByteArray& data)
+{
+    QByteArray buffer;
+    if (!_mediaProbe.isEmpty())
+    {
+        buffer = _mediaProbe;
+        _mediaProbe.clear();
+        buffer.append(data);
+    }
+    else
+    {
+        buffer = data;
+    }
+
+    constexpr quint32 kMaxFrameBytes = 8u * 1024u * 1024u;
+    QByteArray textPart;
+    qsizetype pos = 0;
+    const qsizetype total = buffer.size();
+    while (pos < total)
+    {
+        if (_mediaRemaining > 0)
+        {
+            const qsizetype take = qMin(_mediaRemaining, total - pos);
+            _mediaRemaining -= take;
+            pos += take;
+            continue;
+        }
+
+        const qsizetype avail = total - pos;
+        if (avail < 4)
+        {
+            _mediaProbe = buffer.mid(pos);
+            break;
+        }
+
+        const auto* bytes = reinterpret_cast<const uchar*>(buffer.constData() + pos);
+        const quint32 payloadSize = (static_cast<quint32>(bytes[0]) << 24)
+            | (static_cast<quint32>(bytes[1]) << 16)
+            | (static_cast<quint32>(bytes[2]) << 8)
+            | static_cast<quint32>(bytes[3]);
+        if (payloadSize > 0 && payloadSize <= kMaxFrameBytes)
+        {
+            if (avail < 8 && (bytes[4] == 0xFF || bytes[4] == 'Y'))
+            {
+                // 头部不足以判断帧签名，暂存等下一批数据
+                _mediaProbe = buffer.mid(pos);
+                break;
+            }
+            if (avail >= 6)
+            {
+                const bool jpegPayload = bytes[4] == 0xFF && bytes[5] == 0xD8;
+                const bool audioPayload = avail >= 8 && bytes[4] == 'Y' && bytes[5] == 'A'
+                    && bytes[6] == 'U' && bytes[7] == 'D';
+                if (jpegPayload || audioPayload)
+                {
+                    const qsizetype frameTotal = 4 + static_cast<qsizetype>(payloadSize);
+                    const qsizetype take = qMin(frameTotal, avail);
+                    _mediaRemaining = frameTotal - take;
+                    pos += take;
+                    continue;
+                }
+            }
+        }
+
+        // 非长度前缀媒体帧：若剩余数据符合原始 JPEG / MJPEG 特征则整块丢弃，否则作为普通文本
+        const QByteArray rest = buffer.mid(pos);
+        if (YwaMedia::looksLikeVideoData(rest))
+        {
+            break;
+        }
+        textPart.append(rest);
+        break;
+    }
+    return textPart;
+}
+
+/**
+ * @brief 收到数据：通知调试解析引擎，并追加到接收区显示缓存
+ * @param data 收到的原始字节
+ * @param tcpStream 是否来自 TCP 字节流（按长度前缀帧协议精确过滤媒体帧）
+ */
+void Ywa_MobileComm::appendReceived(const QByteArray& data, bool tcpStream)
 {
     if (data.isEmpty())
     {
         return;
     }
 
-    // 先转给调试桥接的数据解析引擎（不依赖界面）
-    Q_EMIT dataReceivedRaw(data);
+    // 实时视频 / 音频二进制与普通文本共用连接：先交给媒体层解析（未开启接收时其内部直接忽略）
+    Q_EMIT mediaStreamData(data);
+
+    // 视频帧 / 音频包是二进制数据：不进入调试解析引擎与文本接收区，避免共享连接时误解析或刷屏卡顿
+    const QByteArray textData = tcpStream
+        ? filterMediaStream(data)
+        : (YwaMedia::looksLikeVideoData(data) ? QByteArray() : data);
 
     _receivedBytes += static_cast<int>(data.size());
     Q_EMIT receivedBytesChanged();
 
+    if (textData.isEmpty())
+    {
+        return;
+    }
+
+    // 先转给调试桥接的数据解析引擎（不依赖界面）
+    Q_EMIT dataReceivedRaw(textData);
+
     // 缓存条目（限制总量，超出时从头丢弃）
-    _receiveEntries.append(data);
-    _receiveBufferBytes += data.size();
+    _receiveEntries.append(textData);
+    _receiveBufferBytes += textData.size();
     while (_receiveBufferBytes > kMaxReceiveBufferBytes && _receiveEntries.size() > 1)
     {
         const QByteArray front = _receiveEntries.takeFirst();
         _receiveBufferBytes -= front.size();
     }
 
-    _receiveText += formatReceiveData(data);
+    _receiveText += formatReceiveData(textData);
     if (_receiveText.size() > kMaxReceiveTextChars)
     {
         _receiveText = _receiveText.right(kMaxReceiveTextChars / 2);

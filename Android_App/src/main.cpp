@@ -6,6 +6,7 @@
 #include "Ywa_MobileAccount.h"
 #include "Ywa_MobileComm.h"
 #include "Ywa_MobileDebug.h"
+#include "Ywa_MobileMedia.h"
 #include "Ywa_MobileSettings.h"
 #include "Ywa_MobileSystem.h"
 #include "Ywa_MobileWaveformItem.h"
@@ -29,6 +30,13 @@ int main(int argc, char* argv[])
     Ywa_MobileSettings settings;
     Ywa_MobileAccount account;
     Ywa_MobileSystem system;
+    Ywa_MobileMedia media;
+
+    // 实时视频 / 音频接收：通信层原始字节流与 UDP 视频帧包 / 音频包转发给媒体桥（独立线程解码播放）
+    QObject::connect(&comm, &Ywa_MobileComm::mediaStreamData, &media, &Ywa_MobileMedia::feedStreamData);
+    QObject::connect(&comm, &Ywa_MobileComm::mediaVideoPacket, &media, &Ywa_MobileMedia::feedUdpVideoPacket);
+    QObject::connect(&comm, &Ywa_MobileComm::mediaAudioPacket, &media, &Ywa_MobileMedia::feedAudioPacket);
+    QObject::connect(&comm, &Ywa_MobileComm::mediaReset, &media, &Ywa_MobileMedia::reset);
 
     // 通信接收数据 -> 调试解析引擎；调试控件命令 -> 通信连接发送
     QObject::connect(&comm, &Ywa_MobileComm::dataReceivedRaw, &debug, &Ywa_MobileDebug::feedData);
@@ -59,6 +67,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("settingsBridge"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("accountBridge"), &account);
     engine.rootContext()->setContextProperty(QStringLiteral("systemBridge"), &system);
+    engine.rootContext()->setContextProperty(QStringLiteral("mediaBridge"), &media);
 
     QObject::connect(
         &engine,
